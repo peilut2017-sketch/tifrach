@@ -142,9 +142,10 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
     return renderCertificatePdf({ title: type.name, body: doc.text, orgName: settings.sender_name, footer: settings.letterhead_footer, logo, signature, stamp, fonts: f });
   }
 
-  async function preview({ typeId, typeCode, template, studentId, withPdf }) {
+  async function preview({ typeId, typeCode, template, studentId, withPdf, draft }) {
     const settings = await getSettings();
-    const type = await getType({ id: typeId, code: typeCode });
+    // `draft` = a type that is not saved yet (the editor's "new type"): only its display fields matter for the wording
+    const type = draft ? { code: 'draft', name: String(draft.name || 'אישור').slice(0, 120), uses_scholarship_text: draft.uses_scholarship_text === true, template_html: '' } : await getType({ id: typeId, code: typeCode });
     if (!type) return { ok: false, code: 'type_not_found' };
     const studentRow = studentId ? await getStudent(studentId) : sampleStudent;
     if (!studentRow) return { ok: false, code: 'student_not_found' };

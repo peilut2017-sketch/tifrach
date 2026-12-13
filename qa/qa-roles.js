@@ -13,9 +13,10 @@ const EDIT_ONLY = ['confirmAddAffil','confirmAddOpt','addCustomExpOption','saveD
   'deleteGroup','openExpenseModal','saveExpense','deleteExpense','openMergeModal','confirmMerge','deleteRel',
   'openAddRelPanel','confirmNewRel','generateSelfServiceToken','approvePendingEdit','rejectPendingEdit',
   'rpGenerate','rpSaveDragOrder','rpDeleteRoute','rpClearAll','openNbhEditor','rpAddNbhRule','rpDelNbhRule',
-  'openNewDonorModal','saveDonor','openQuickDonationModal','saveFR','saveFRandNew','frLinkParent','frUnlinkParent','frAddParentAffil'];
+  'openNewDonorModal','saveDonor','openQuickDonationModal','saveFR','saveFRandNew','frLinkParent','frUnlinkParent','frAddParentAffil','certIssue','certResend'];
 const ADMIN_ONLY = ['openSettingsModal','saveSettings','saveUsers','openUsersModal','openGeocodeBatchModal',
-  'runGeocodeBatch','undoAuditEntry','saveNedarimSettings','saveEmailSettings','saveYemotSettings','saveGmapsKey'];
+  'runGeocodeBatch','undoAuditEntry','saveNedarimSettings','saveEmailSettings','saveYemotSettings','saveGmapsKey',
+  'openCertType','saveCertType','saveCertSettings','certUpload','certDrop'];
 const IMPORT_ONLY = ['openImportModal','openNedarimImport','openFRImportModal','frImpDoImport'];
 const EXPORT_ONLY = ['openReportsModal','openLabelsWizard','openSendEmailModal','openIOCenter'];
 

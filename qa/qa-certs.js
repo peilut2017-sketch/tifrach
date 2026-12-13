@@ -1,0 +1,197 @@
+// Student-certificates screens: manual production, request log, types/wording editor (live preview), settings.
+// Supabase is replaced by an in-page stub (tables + a scriptable `certificates` function).
+const { chromium } = require('playwright');
+const fs = require('fs');
+const STUB = `
+window.__cert = { calls: [], updates: [], inserts: [], uploads: [], tables: {}, fn: {}, fnLog: [], errors: {} };
+window.supabase = { createClient: () => {
+  const S = window.__cert;
+  class Q { constructor(t){ this.t=t; this.op='select'; this.eqs=[]; }
+    select(){ return this; } order(k,o){ this.ord=[k,o]; return this; } limit(){ return this; }
+    eq(k,v){ this.eqs.push([k,v]); return this; }
+    update(p){ this.op='update'; this.p=p; return this; } insert(p){ this.op='insert'; this.p=p; return this; }
+    upsert(p){ this.op='upsert'; this.p=p; return this; } delete(){ this.op='delete'; return this; }
+    single(){ this.sg=1; return this; } maybeSingle(){ this.sg=2; return this; }
+    then(res, rej){
+      const t = S.tables[this.t];
+      if (this.op === 'update') S.updates.push({ t: this.t, p: this.p, eqs: this.eqs });
+      if (this.op === 'insert') S.inserts.push({ t: this.t, p: this.p });
+      let r;
+      if (S.errors[this.t + ':' + this.op]) r = { data: null, error: { message: S.errors[this.t + ':' + this.op] } };
+      else if (this.op !== 'select') r = { data: null, error: null };
+      else if (this.t.startsWith('cert') && t === undefined) r = { data: null, error: { message: 'relation does not exist' } };
+      else if (this.t === 'app_state') r = { data: null, error: null };
+      else { const rows = (t || []).slice(); r = this.sg ? { data: rows[0] || null, error: null } : { data: rows, error: null }; }
+      return Promise.resolve(r).then(res, rej);
+    } }
+  return {
+    auth: { getSession: async () => ({ data: { session: { user: { id:'U1', email:'a@a.com' } } } }), getUser: async () => ({ data: { user: { id:'U1', email:'a@a.com' } } }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe(){} } } }), signOut: async () => ({}), signInWithPassword: async () => ({ data: { user: { id:'U1', email:'a@a.com' } } }) },
+    from: t => new Q(t),
+    channel: () => ({ on(){ return this; }, subscribe(){ return this; }, send: async()=>({}), unsubscribe: async()=>({}) }), removeChannel: async()=>({}),
+    functions: { invoke: async (name, o) => { S.calls.push({ name, body: o.body }); const f = S.fn[o.body.action]; const v = typeof f === 'function' ? f(o.body) : f; if (v && v.__err) return { data: null, error: { message: v.__err, context: { json: async () => ({ error: v.__err }) } } }; return { data: v || { ok: false, error: 'no stub' }, error: null }; } },
+    storage: { from: b => ({ upload: async (p, f, o) => { S.uploads.push({ b, p, type: f.type }); return { data: {}, error: null }; } }) },
+    rpc: async () => ({ data: null, error: null }),
+  };
+}};`;
+
+(async () => {
+  const src = fs.readFileSync(__dirname + '/../supabase/functions/_shared/cert/template.mjs', 'utf8');
+  const serverVars = [...(/TEMPLATE_VARS = \[([\s\S]*?)\];/.exec(src)[1].matchAll(/'([^']+)'/g))].map(m => m[1]);
+  const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), args: ['--no-sandbox'] });
+  const page = await (await browser.newContext()).newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push('PAGEERROR: ' + e.message));
+  page.on('dialog', d => d.accept('typed@example.com'));
+  await page.addInitScript(STUB);
+  await page.goto(process.env.QA_URL || 'http://localhost:8123/index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1500);
+  const out = await page.evaluate(async (serverVars) => {
+    const T = [];
+    const ok = (n, c, x) => T.push((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : ' | ' + (typeof x === 'string' ? x : JSON.stringify(x))));
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const S = window.__cert;
+    const setRole = r => { currentUser = { id: 'U1', email: 'a@a.com', username: 'a@a.com', displayName: 'בודק', role: r, firstLogin: false }; };
+    setRole('superadmin');
+    DB.users = [{ email: 'a@a.com', username: 'a@a.com', role: 'superadmin' }]; DB.settings = { shiurim: ['א', 'ב', 'ג'] }; DB.auditLog = []; DB.groups = [];
+    DB.fundraisers = [
+      { id: 'FR1', code: 'M1', firstName: 'יוסף', lastName: 'כהן', vaad: 'ג', idNumber: '012345678', email: 'y@x.com' },
+      { id: 'FR2', code: 'M2', firstName: '<img src=x onerror=window.__xss=1>', lastName: 'לוי', vaad: 'ב', idKind: 'passport', idNumber: 'AB1', status: 'עזב' },
+    ];
+    document.getElementById('loginScreen').style.display = 'none'; document.getElementById('appWrapper').style.display = 'flex';
+    const types = [
+      { id: 'T1', code: 'bank', name: 'אישור לבנק', active: true, sort_order: 10, ivr_digit: 1, min_age: null, allowed_shiurim: [], blocked_for_scholarship: false, uses_scholarship_text: true, template_html: '# כותרת\n\n{{שם}}' },
+      { id: 'T2', code: 'arnona', name: 'אישור לארנונה', active: true, sort_order: 20, ivr_digit: 2, min_age: 18, allowed_shiurim: ['ב', 'ג'], blocked_for_scholarship: false, uses_scholarship_text: false, template_html: 'ארנונה' },
+      { id: 'T3', code: 'off', name: 'כבוי', active: false, sort_order: 30, ivr_digit: null, min_age: null, allowed_shiurim: [], template_html: '' },
+    ];
+    const settings = { id: true, sender_name: 'עזר תורה', office_email: 'office@x.org', alert_email: null, daily_limit_per_student: 5, provider_daily_limit: 100, require_active_status: true, phone_match_required: false, scholarship_text: 'מלגה', email_subject: 'נושא', email_body_student: 'שלום', email_body_other: 'מצורף', email_signature: 'בברכה', logo_path: null };
+    const log = [
+      { id: 'R1', requested_at: '2026-12-13T10:00:00Z', source: 'web', student_snapshot: { name: '<b>כהן יוסף</b>', shiur: 'ג' }, certificate_type_id: 'T1', status: 'done', delivery_email: 'y@x.com', pdf_path: '2026/R1.pdf', id_number_requested: '*****5678' },
+      { id: 'R2', requested_at: '2026-12-13T11:00:00Z', source: 'phone', student_snapshot: { name: 'לוי דוד', shiur: 'ב' }, certificate_type_id: 'T2', status: 'blocked', block_reason: 'under_age:17<18', delivery_email: null },
+      { id: 'R3', requested_at: '2026-12-13T12:00:00Z', source: 'web', student_snapshot: { name: 'פרץ' }, certificate_type_id: 'T1', status: 'failed', error_message: 'resend 422', delivery_email: 'p@x.com' },
+    ];
+
+    // 0. missing tables → banner (tables not installed yet)
+    showPage('certs'); await wait(200);
+    ok('banner when the tables are missing', /0004/.test(document.getElementById('certBanner').textContent), document.getElementById('certBanner').textContent);
+    S.tables = { certificate_types: types, cert_settings: [settings], certificate_requests: log };
+    _ce.loaded = false; await renderCertsPage(); await wait(100);
+    ok('no banner once installed', document.getElementById('certBanner').innerHTML === '', '');
+
+    // 1. client list == server list
+    ok('variable list matches the server (template.mjs)', JSON.stringify(CERT_VARS) === JSON.stringify(serverVars), [CERT_VARS.filter(v => !serverVars.includes(v)), serverVars.filter(v => !CERT_VARS.includes(v))]);
+
+    // 2. issue tab
+    ok('issue tab lists only active types', [...document.querySelectorAll('#ce_type option')].map(o => o.textContent).join('|') === 'אישור לבנק|אישור לארנונה', '');
+    ok('admin sees the override box', !!document.getElementById('ce_override'), '');
+    document.getElementById('ce_q').value = 'יוסף'; certStudentSearch(); await wait(10);
+    ok('student search', document.querySelectorAll('#ce_list button').length === 1, document.getElementById('ce_list').innerHTML);
+    document.getElementById('ce_q').value = ''; certStudentSearch();
+    ok('left student is listed with his status', /עזב/.test(document.getElementById('ce_list').textContent) && !window.__xss, '');
+    await certIssue();
+    ok('issuing without a student is refused', S.calls.length === 0, S.calls);
+    certPickStudent('FR1');
+    S.fn.issue = { ok: true, request: { id: 'RX', status: 'done', delivery_email: 'y@x.com' } };
+    document.getElementById('ce_type').value = 'T2';
+    await certIssue();
+    const c = S.calls.find(x => x.body.action === 'issue');
+    ok('issue sends student/type/label/delivery', c && c.body.studentId === 'FR1' && c.body.typeId === 'T2' && c.body.idLabel === 'id' && c.body.deliveryKind === 'student' && !c.body.override, c);
+    ok('success message with PDF link', /נשלח/.test(document.getElementById('ce_res').textContent) && !!document.querySelector('#ce_res a'), document.getElementById('ce_res').innerHTML);
+    S.fn.issue = { ok: false, code: 'blocked', reason: 'under_age', request: { status: 'blocked', block_reason: 'under_age:17<18' } };
+    await certIssue();
+    ok('blocked → readable Hebrew reason', /מתחת לגיל המינימום/.test(document.getElementById('ce_res').textContent), document.getElementById('ce_res').textContent);
+    S.fn.issue = { ok: true, request: { id: 'RY', status: 'pending', error_message: 'resend 503' } };
+    await certIssue(); ok('pending result explained', /ממתין/.test(document.getElementById('ce_res').textContent), document.getElementById('ce_res').textContent);
+    S.fn.issue = { __err: 'forbidden' }; await certIssue();
+    ok('server error shown', /forbidden/.test(document.getElementById('ce_res').textContent), document.getElementById('ce_res').textContent);
+    document.getElementById('ce_dkind').value = 'typed'; document.getElementById('ce_dkind').onchange.call(document.getElementById('ce_dkind'));
+    document.getElementById('ce_email').value = ' me@site.com ';
+    document.getElementById('ce_override').checked = true; document.getElementById('ce_reason').value = '';
+    const before = S.calls.length; await certIssue();
+    ok('override without a reason is refused client-side', S.calls.length === before, '');
+    document.getElementById('ce_reason').value = 'בקשת הרב'; S.fn.issue = { ok: true, request: { id: 'RZ', status: 'done', delivery_email: 'me@site.com' } }; await certIssue();
+    const c2 = S.calls[S.calls.length - 1].body;
+    ok('override + typed e-mail sent', c2.override === true && c2.bypassReason === 'בקשת הרב' && c2.deliveryKind === 'typed' && c2.deliveryEmail === 'me@site.com', c2);
+    certPickStudent('FR2'); ok('passport student preselects passport label', document.getElementById('ce_label').value === 'passport', '');
+
+    // 3. log
+    switchCertTab('log'); await wait(150);
+    ok('log shows all rows', document.querySelectorAll('#cl_rows tr').length === 3, document.getElementById('cl_count').textContent);
+    ok('log escapes names (no injected <b>)', !document.querySelector('#cl_rows b') && /<b>כהן/.test(document.getElementById('cl_rows').textContent), '');
+    ok('blocked reason translated, not raw', /מתחת לגיל המינימום/.test(document.getElementById('cl_rows').textContent) && !/17<18/.test(document.getElementById('cl_rows').textContent), '');
+    ok('masked id shown, never a full number', /\*\*\*\*\*5678/.test(document.getElementById('cl_rows').textContent) && !/012345678/.test(document.getElementById('cl_rows').textContent), '');
+    document.getElementById('cl_status').value = 'failed'; certLogFilter();
+    ok('status filter', document.querySelectorAll('#cl_rows tr').length === 1, '');
+    document.getElementById('cl_status').value = ''; document.getElementById('cl_src').value = 'phone'; certLogFilter();
+    ok('source filter', document.querySelectorAll('#cl_rows tr').length === 1, '');
+    document.getElementById('cl_src').value = '';  certLogFilter();
+    ok('only finished requests can be resent; only those with a PDF can be viewed', document.querySelectorAll('#cl_rows button[title="שליחה חוזרת"]').length === 2 && document.querySelectorAll('#cl_rows button[title="צפייה"]').length === 1, '');
+    S.fn.resend = { ok: true }; await certResend('R3');
+    const rs = S.calls.find(x => x.body.action === 'resend');
+    ok('resend with a typed address', rs && rs.body.requestId === 'R3' && rs.body.deliveryKind === 'typed' && rs.body.deliveryEmail === 'typed@example.com', rs);
+
+    // 4. types
+    switchCertTab('types'); await wait(50);
+    ok('types table', document.querySelectorAll('#ct_rows tr').length === 3, document.querySelectorAll('#ct_rows tr').length + ' / ' + _ce.types.length + ' / tab ' + _ce.tab);
+    S.fn.preview = r => ({ ok: true, text: 'תצוגה: ' + (r.template || '').slice(0, 20), unknown: ['אין'], missing: [], sample: !r.studentId });
+    openCertType('T1'); await wait(700);
+    ok('editor loads the stored wording and the rules', document.getElementById('ct_name').value === 'אישור לבנק' && document.getElementById('ct_tpl').value.includes('{{שם}}') && document.getElementById('ct_code').disabled, '');
+    ok('live preview is rendered by the server and warns about unknown variables', /^תצוגה: # כותרת/.test(document.getElementById('ct_prev').textContent) && /אין/.test(document.getElementById('ct_prevWarn').textContent), document.getElementById('ct_prev').textContent);
+    const pv = S.calls.filter(x => x.body.action === 'preview').pop().body;
+    ok('preview request carries the unsaved text', pv.template.includes('{{שם}}'), pv);
+    const ta = document.getElementById('ct_tpl'); ta.value = 'ab'; ta.selectionStart = ta.selectionEnd = 1; certInsertVar('שם_פרטי');
+    ok('variable chip inserts at the cursor', ta.value === 'a{{שם_פרטי}}b', ta.value);
+    ta.value = 'חדש {{שם}}'; certPreviewSoon(0); await wait(60);
+    ok('preview follows typing', /חדש/.test(document.getElementById('ct_prev').textContent), '');
+    document.getElementById('ct_minAge').value = '21'; document.getElementById('ct_digit').value = '4';
+    document.querySelectorAll('.ct_sh').forEach(c => { c.checked = c.value === 'ב'; });
+    document.getElementById('ct_active').checked = false;
+    await saveCertType();
+    const up = S.updates.find(u => u.t === 'certificate_types' && u.eqs[0][1] === 'T1');
+    ok('save writes the rules to the database row', up && up.p.min_age === 21 && up.p.ivr_digit === 4 && up.p.allowed_shiurim.join() === 'ב' && up.p.active === false && up.p.template_html === 'חדש {{שם}}' && !('code' in up.p), up);
+    // new type
+    openCertType(''); await wait(80); document.getElementById('ct_name').value = 'חדש'; document.getElementById('ct_code').value = 'Bad Code'; await saveCertType();
+    ok('bad code refused', !S.inserts.some(i => i.t === 'certificate_types'), S.inserts.map(i => i.t));
+    document.getElementById('ct_code').value = 'new_one'; S.errors['certificate_types:insert'] = 'duplicate key value violates unique constraint "certificate_types_ivr_digit_uq"';
+    document.getElementById('ct_digit').value = '1'; await saveCertType();
+    ok('duplicate phone digit explained', /הספרה כבר בשימוש/.test(document.getElementById('toastMsg').textContent), document.getElementById('toastMsg').textContent);
+    delete S.errors['certificate_types:insert']; await saveCertType();
+    ok('new type inserted with code and a sort order after the last', S.inserts.some(i => i.t === 'certificate_types' && i.p.code === 'new_one' && i.p.sort_order === 40), S.inserts);
+    const dr = S.calls.filter(x => x.body.action === 'preview' && x.body.draft).length; ok('unsaved type previews through a draft', dr > 0, dr);
+    // drag & drop reorder
+    _ce.types = types.map(t => ({ ...t })); renderCertTypes();
+    _certDragId = 'T2'; await certDrop({ preventDefault() {}, currentTarget: { dataset: { id: 'T1' } } });
+    const ord = S.updates.filter(u => u.t === 'certificate_types' && 'sort_order' in u.p).slice(-3).map(u => u.eqs[0][1] + ':' + u.p.sort_order).join(',');
+    ok('reorder rewrites sort_order', /T2:10/.test(ord) && /T1:20/.test(ord), ord);
+    ok('list reflects the new order', document.querySelector('#ct_rows tr').dataset.id === 'T2', '');
+
+    // 5. settings
+    switchCertTab('settings');
+    document.getElementById('cs_office_email').value = ''; document.getElementById('cs_daily_limit_per_student').value = '3'; document.getElementById('cs_alert_email').value = 'not-an-email';
+    const nUp = S.updates.length; await saveCertSettings();
+    ok('invalid e-mail refused', S.updates.length === nUp, '');
+    document.getElementById('cs_alert_email').value = 'al@x.org'; await saveCertSettings();
+    const su = S.updates.filter(u => u.t === 'cert_settings').pop();
+    ok('settings saved (empty e-mail → null, numbers parsed)', su && su.p.office_email === null && su.p.daily_limit_per_student === 3 && su.p.alert_email === 'al@x.org' && su.p.require_active_status === true, su);
+    const f = new File(['x'], 'a.gif', { type: 'image/gif' }); const dt = new DataTransfer(); dt.items.add(f);
+    const inp = document.getElementById('cs_file_logo'); inp.files = dt.files; await certUpload('logo', inp);
+    ok('only PNG/JPG accepted for the letterhead', S.uploads.length === 0, S.uploads);
+    const png = new File([new Uint8Array(10)], 'l.png', { type: 'image/png' }); const dt2 = new DataTransfer(); dt2.items.add(png); inp.files = dt2.files; await certUpload('logo', inp);
+    ok('logo uploaded to the letterhead bucket and its path saved', S.uploads[0] && S.uploads[0].b === 'letterhead' && S.uploads[0].p === 'logo.png' && S.updates.some(u => u.t === 'cert_settings' && u.p.logo_path === 'logo.png'), S);
+
+    // 6. roles
+    setRole('editor'); _ce.tab = 'types'; await renderCertsPage();
+    ok('editor: admin tabs hidden and a safe tab is shown', document.querySelector('#certTabs [data-tab="types"]').style.display === 'none' && _ce.tab === 'issue' && !document.getElementById('ce_override'), _ce.tab);
+    const n0 = S.updates.length + S.inserts.length; openCertType('T1'); await saveCertSettings(); await saveCertType();
+    ok('editor cannot edit rules or settings', S.updates.length + S.inserts.length === n0 && !document.getElementById('certTypeModal').classList.contains('open'), '');
+    setRole('viewer'); S.calls.length = 0; certPickStudent('FR1'); await certIssue();
+    ok('viewer cannot issue', S.calls.filter(x => x.body.action === 'issue').length === 0, '');
+    return T;
+  }, serverVars);
+  let bad = 0;
+  out.forEach(l => { if (l.startsWith('FAIL')) { bad++; console.log(l); } });
+  errors.forEach(e => { bad++; console.log(e); });
+  console.log(bad ? `${bad} problem(s) in qa-certs` : `ALL ${out.length} CERT UI TESTS PASS`);
+  await browser.close();
+  process.exit(bad ? 1 : 0);
+})();

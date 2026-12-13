@@ -75,7 +75,7 @@ Deno.serve(async (req) => {
 
   try {
     if (action === "preview") {
-      return json(await svc.preview({ typeId: payload.typeId, typeCode: payload.typeCode, template: typeof payload.template === "string" ? payload.template.slice(0, 20000) : undefined, studentId: payload.studentId, withPdf: !!payload.withPdf }));
+      return json(await svc.preview({ typeId: payload.typeId, typeCode: payload.typeCode, template: typeof payload.template === "string" ? payload.template.slice(0, 20000) : undefined, studentId: payload.studentId, withPdf: !!payload.withPdf, draft: payload.draft && typeof payload.draft === "object" ? payload.draft : undefined }));
     }
     if (action === "issue") {
       const r: any = await svc.createRequest({

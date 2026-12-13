@@ -1013,6 +1013,7 @@ tr:hover td { background: var(--primary-bg) }
       <button class="sb-item sb-sub" id="sb-fundraisers" onclick="showPage('fundraisers')"><span class="sb-icon"><i data-lucide="briefcase" style="width:16px;height:16px;display:inline-block;vertical-align:middle;flex-shrink:0"></i></span><span class="sb-label" style="padding-right:8px">פאנל מתרימים</span></button>
       <button class="sb-item sb-sub" id="sb-routes" onclick="showPage('routes')"><span class="sb-icon"><i data-lucide="map-pin" style="width:16px;height:16px;display:inline-block;vertical-align:middle;flex-shrink:0"></i></span><span class="sb-label" style="padding-right:8px">פאנל מסלולים</span></button>
       <button class="sb-item sb-sub" id="sb-groups" onclick="showPage('groups')"><span class="sb-icon"><i data-lucide="users" style="width:16px;height:16px;display:inline-block;vertical-align:middle;flex-shrink:0"></i></span><span class="sb-label" style="padding-right:8px">פאנל קבוצות</span></button>
+      <button class="sb-item sb-sub" id="sb-certs" onclick="showPage('certs')"><span class="sb-icon"><i data-lucide="file-check" style="width:16px;height:16px;display:inline-block;vertical-align:middle;flex-shrink:0"></i></span><span class="sb-label" style="padding-right:8px">אישורי תלמיד</span></button>
     </div>
     <hr class="sb-divider">
     <button class="sb-item" id="sb-campaign" onclick="showPage('campaign')"><span class="sb-icon"><i data-lucide="target" style="width:16px;height:16px;display:inline-block;vertical-align:middle;flex-shrink:0"></i></span><span class="sb-label">פאנל מגביות</span></button>
@@ -1373,6 +1374,21 @@ tr:hover td { background: var(--primary-bg) }
 
 
 <!-- ════ FUNDRAISERS PAGE ════ -->
+<!-- ═══ STUDENT CERTIFICATES ═══ -->
+<div class="page" id="pageCerts">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+    <h2 style="font-family:'Noto Serif Hebrew',serif;font-size:24px">📜 אישורי תלמיד</h2>
+    <div class="toolbar" role="tablist" style="gap:6px;margin:0" id="certTabs">
+      <button class="btn btn-sm btn-navy" role="tab" data-tab="issue" onclick="switchCertTab('issue')">הפקת אישור</button>
+      <button class="btn btn-sm btn-outline" role="tab" data-tab="log" onclick="switchCertTab('log')">יומן בקשות</button>
+      <button class="btn btn-sm btn-outline" role="tab" data-tab="types" data-admin="1" onclick="switchCertTab('types')">סוגי אישורים ונוסחים</button>
+      <button class="btn btn-sm btn-outline" role="tab" data-tab="settings" data-admin="1" onclick="switchCertTab('settings')">הגדרות</button>
+    </div>
+  </div>
+  <div id="certBanner"></div>
+  <div id="certBody"></div>
+</div>
+
 <div class="page" id="pageFundraisers">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:10px">
     <h2 style="font-family:'Noto Serif Hebrew',serif;font-size:24px">🎓 פאנל מתרימים</h2>
@@ -2167,6 +2183,44 @@ tr:hover td { background: var(--primary-bg) }
       <button class="btn btn-navy" onclick="saveFR()">שמור</button>
       <input type="hidden" id="fr_editId">
     </div>
+  </div>
+</div>
+
+<!-- CERTIFICATE TYPE EDITOR -->
+<div class="modal-overlay" id="certTypeModal">
+  <div class="modal" style="width:1040px;max-width:97vw">
+    <div class="modal-header"><h3 id="ctTitle">סוג אישור</h3><button class="modal-close" onclick="closeModal('certTypeModal')" aria-label="סגור">✕</button></div>
+    <div class="modal-body" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px">
+      <div>
+        <input type="hidden" id="ct_id">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div class="fg"><label class="form-label" for="ct_name">שם האישור <span class="required">*</span></label><input class="form-control" id="ct_name" oninput="certPreviewSoon()"></div>
+          <div class="fg"><label class="form-label" for="ct_code">קוד (אנגלית, לא ניתן לשינוי)</label><input class="form-control" id="ct_code" dir="ltr" placeholder="bank"></div>
+          <div class="fg"><label class="form-label" for="ct_minAge">גיל מינימום (ריק = ללא)</label><input class="form-control" id="ct_minAge" type="number" min="0" max="120"></div>
+          <div class="fg"><label class="form-label" for="ct_digit">ספרה בתפריט הטלפוני</label><input class="form-control" id="ct_digit" type="number" min="0" max="9"></div>
+        </div>
+        <div class="fg"><span class="form-label">שיעורים מורשים (אף אחד מסומן = כולם)</span><div id="ct_shiurim" style="display:flex;gap:10px;flex-wrap:wrap"></div></div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;margin:6px 0 10px">
+          <label><input type="checkbox" id="ct_active"> פעיל</label>
+          <label><input type="checkbox" id="ct_blockSch"> חסום לתלמיד עם מלגה</label>
+          <label><input type="checkbox" id="ct_schText" onchange="certPreviewSoon()"> לכלול משפט מלגה בנוסח</label>
+        </div>
+        <label class="form-label" for="ct_tpl">נוסח האישור</label>
+        <div id="ct_vars" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px"></div>
+        <textarea class="form-control" id="ct_tpl" rows="14" oninput="certPreviewSoon()" style="font-family:inherit;line-height:1.6"></textarea>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px">שורה שמתחילה ב-# = כותרת ממורכזת · שורה ריקה = מעבר פסקה · משתנים בצורה {{שם}}</div>
+      </div>
+      <div>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
+          <strong>תצוגה מקדימה</strong>
+          <select class="filter-select" id="ct_prevStudent" onchange="certPreviewSoon()" aria-label="תלמיד לתצוגה"></select>
+          <button class="btn btn-outline btn-sm" onclick="certPreviewPdf()">📄 PDF לדוגמה</button>
+        </div>
+        <div id="ct_prevWarn" style="font-size:12px;color:var(--danger);margin-bottom:6px"></div>
+        <div id="ct_prev" style="white-space:pre-wrap;background:#fff;color:#111;border:1px solid var(--border);border-radius:8px;padding:18px 20px;min-height:320px;line-height:1.8;font-size:14px"></div>
+      </div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-outline" onclick="closeModal('certTypeModal')">ביטול</button><button class="btn btn-navy" id="ct_save" onclick="saveCertType()">שמור</button></div>
   </div>
 </div>
 
@@ -4764,6 +4818,7 @@ function setupNavForRole() {
   hide('navAdmin', !can('admin'));
   hide('sb-admin', !can('admin'));
   hide('sb-bulk-email', !can('admin'));      // bulk email is an admin action
+  hide('sb-certs', !can('edit'));            // certificates: staff only (viewers get nothing — RLS also blocks them)
   hide('sb-exportwiz', !can('export'));      // viewers: view-only, no export center
   hide('sb-add-donor', !can('edit'));
   hide('sb-add-donation', !can('edit'));
@@ -5120,7 +5175,7 @@ function toggleSbDropdown(id) {
   if(arrow) arrow.textContent = open ? '▸' : '▾';
 }
 
-const PAGE_IDS = ['dash','donors','donations','future','campaign','fundraisers','groups','routes','expenses','messages','admin'];
+const PAGE_IDS = ['dash','donors','donations','future','campaign','fundraisers','groups','routes','certs','expenses','messages','admin'];
 function _pageFromHash() { const h = (location.hash || '').replace(/^#\/?/, '').split(/[?&]/)[0]; return PAGE_IDS.includes(h) ? h : null; }
 function _donorFromHash() { const m = /[#&?]donor=([\w-]+)/.exec(location.hash || ''); return m ? m[1] : null; }
 // A shared link can point at a donor the local cache does not hold yet (first
@@ -5162,6 +5217,7 @@ function showPage(name) {
   if(name==='future') { setTimeout(renderFuturePage,50); }
   if(name==='fundraisers') { renderFRPage(); }
   if(name==='groups') { renderGroupsPage(); }
+  if(name==='certs') { renderCertsPage(); }
   if(name==='donations') { renderDonationsPanel(); }
   if(name==='expenses') { renderExpenses(); renderExpSummary(); }
   if(name==='campaign') { setTimeout(startCampaignCountdown, 200); }
@@ -5179,7 +5235,7 @@ function showPage(name) {
   }
   if(name==='routes') { renderRoutesPage(); }
   // Auto-open dropdown if navigating to a sub-page
-  if(['fundraisers','groups','routes'].includes(name)) {
+  if(['fundraisers','groups','routes','certs'].includes(name)) {
     const dd = document.getElementById('sbdd-fundraising');
     const arrow = document.getElementById('sbdd-fundraising-arrow');
     if(dd) { dd.style.display='block'; if(arrow) arrow.textContent='▾'; }
@@ -8046,6 +8102,345 @@ function setSidebarActive(page) {
   if(btn) btn.classList.add('active');
 }
 
+
+
+// ══ STUDENT CERTIFICATES (אישורי תלמיד) ══
+// The rules (ages, shiurim, wording) live in the database; the browser only edits them (admin) and asks the
+// `certificates` Edge Function to produce documents — the same engine serves the phone line.
+const CERT_STATUS = { pending: 'ממתין לשליחה', processing: 'בעיבוד', done: 'נשלח', failed: 'נכשל', blocked: 'נחסם', not_found: 'לא נמצא' };
+const CERT_REASON = {
+  type_inactive: 'סוג האישור כבוי', not_active: 'התלמיד אינו פעיל', shiur_missing: 'חסר שיעור', shiur_not_allowed: 'השיעור לא מורשה לאישור זה',
+  birth_date_missing: 'חסר תאריך לידה', under_age: 'מתחת לגיל המינימום', scholarship: 'האישור חסום לתלמיד עם מלגה', phone_mismatch: 'הטלפון המתקשר לא תואם',
+  daily_limit: 'חרג מהמכסה היומית', provider_limit: 'מכסת השליחה היומית הסתיימה', no_student_email: 'לתלמיד אין כתובת מייל', no_office_email: 'לא הוגדר מייל משרד בהגדרות',
+  bad_typed_email: 'כתובת המייל אינה תקינה', student_not_found: 'התלמיד לא נמצא', override_forbidden: 'דריסה מותרת למנהל בלבד ודורשת סיבה', type_not_found: 'סוג האישור לא נמצא',
+};
+const CERT_VARS = ['שם','שם_פרטי','שם_משפחה','תז','תווית_מסמך','מסמך','שיעור','תאריך','שנה_עברית','שנה_לועזית','שנה_קודמת','שנתיים_אחורה','שנת_תחילת','שם_האב','תאריך_לידה_עברי','כתובת','קופת_חולים','מקום_לימודים_קודם','שם_המוסד','טקסט_מלגה','שם_אישור'];
+let _ce = { tab: 'issue', types: [], settings: null, student: null, missingTables: false, loaded: false, busy: false };
+
+async function certCall(action, body) {
+  try {
+    const { data, error } = await _sb.functions.invoke('certificates', { body: Object.assign({ action }, body || {}) });
+    if (error) {
+      let msg = error.message || 'שגיאה';
+      try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) { /* keep message */ }
+      return { ok: false, error: msg };
+    }
+    return data || { ok: false, error: 'תשובה ריקה' };
+  } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+}
+function certReasonText(code) { const k = String(code || '').split(':')[0]; return CERT_REASON[k] || k || ''; }
+
+async function certLoad() {
+  const t = await _sb.from('certificate_types').select('*').order('sort_order', { ascending: true });
+  const s = await _sb.from('cert_settings').select('*').maybeSingle();
+  _ce.missingTables = !!(t.error || s.error);
+  _ce.types = (t.data || []);
+  _ce.settings = s.data || null;
+  _ce.loaded = true;
+}
+async function renderCertsPage() {
+  const admin = can('admin');
+  document.querySelectorAll('#certTabs [data-admin]').forEach(b => { b.style.display = admin ? '' : 'none'; });
+  if (!admin && (_ce.tab === 'types' || _ce.tab === 'settings')) _ce.tab = 'issue';
+  if (!_ce.loaded) await certLoad();
+  const ban = document.getElementById('certBanner');
+  ban.innerHTML = _ce.missingTables
+    ? '<div class="card" style="padding:12px 16px;margin-bottom:12px;border-right:4px solid var(--danger)">טבלאות האישורים עדיין לא הותקנו בבסיס הנתונים (או שאין הרשאה לקרוא אותן). יש להריץ את המיגרציות <b dir="ltr">0004</b> ו-<b dir="ltr">0005</b> ב-Supabase — ראו supabase/README.md.</div>' : '';
+  switchCertTab(_ce.tab);
+}
+function switchCertTab(tab) {
+  _ce.tab = tab;
+  document.querySelectorAll('#certTabs [data-tab]').forEach(b => {
+    const on = b.dataset.tab === tab; b.classList.toggle('btn-navy', on); b.classList.toggle('btn-outline', !on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  ({ issue: renderCertIssue, log: renderCertLog, types: renderCertTypes, settings: renderCertSettings }[tab] || renderCertIssue)();
+}
+
+// ── tab 1: manual production ──
+function renderCertIssue() {
+  const types = _ce.types.filter(t => t.active);
+  const admin = can('admin');
+  document.getElementById('certBody').innerHTML = `
+  <div class="card" style="padding:16px;max-width:760px">
+    <div class="fg"><label class="form-label" for="ce_q">תלמיד (שם / ת״ז / שיעור)</label>
+      <input class="form-control" id="ce_q" autocomplete="off" oninput="certStudentSearch()" placeholder="התחל להקליד…"></div>
+    <div id="ce_list" style="max-height:190px;overflow:auto;margin-bottom:8px"></div>
+    <div id="ce_chosen" style="margin-bottom:10px"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="fg"><label class="form-label" for="ce_type">סוג אישור</label>
+        <select class="form-control" id="ce_type">${types.map(t => `<option value="${escHtml(t.id)}">${escHtml(t.name)}</option>`).join('')}</select></div>
+      <div class="fg"><label class="form-label" for="ce_label">מסמך בנוסח</label>
+        <select class="form-control" id="ce_label"><option value="id">תעודת זהות</option><option value="passport">דרכון</option></select></div>
+      <div class="fg"><label class="form-label" for="ce_dkind">שליחה אל</label>
+        <select class="form-control" id="ce_dkind" onchange="document.getElementById('ce_email').style.display=this.value==='typed'?'':'none'">
+          <option value="student">מייל התלמיד</option><option value="office">מייל המשרד</option><option value="typed">כתובת אחרת…</option></select></div>
+      <div class="fg"><label class="form-label" for="ce_email">&nbsp;</label><input class="form-control" id="ce_email" type="email" dir="ltr" placeholder="name@example.com" style="display:none"></div>
+    </div>
+    ${admin ? `<div style="border:1px dashed var(--border);border-radius:8px;padding:10px;margin:8px 0">
+      <label><input type="checkbox" id="ce_override" onchange="document.getElementById('ce_reason').style.display=this.checked?'':'none'"> דריסת זכאות (מנהל בלבד — נרשם ביומן הביקורת)</label>
+      <input class="form-control" id="ce_reason" placeholder="סיבה (חובה)" style="display:none;margin-top:6px"></div>` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
+      <button class="btn btn-navy" id="ce_go" onclick="certIssue()">📧 הפק ושלח</button>
+      <button class="btn btn-outline" onclick="certIssuePreview()">👁 תצוגה מקדימה</button>
+    </div>
+    <div id="ce_res" role="status" style="margin-top:12px"></div>
+  </div>`;
+  _ce.student = null; certStudentSearch();
+}
+function certStudentSearch() {
+  const q = (document.getElementById('ce_q') || {}).value || '';
+  const host = document.getElementById('ce_list'); if (!host) return;
+  const n = s => String(s || '').toLowerCase();
+  const ql = n(q.trim());
+  const rows = (DB.fundraisers || []).filter(f => !ql || n(`${f.lastName} ${f.firstName} ${f.firstName} ${f.lastName} ${f.idNumber || ''} ${f.vaad || ''}`).includes(ql)).slice(0, 40);
+  host.innerHTML = rows.map(f => `<button class="btn btn-outline btn-sm" style="display:flex;width:100%;justify-content:space-between;margin-bottom:3px;text-align:right" onclick="certPickStudent('${escHtml(f.id)}')">
+      <span>${escHtml((f.lastName || '') + ' ' + (f.firstName || ''))}</span>
+      <span style="color:var(--muted)">${escHtml(f.vaad || '')} ${frIsActive(f) ? '' : '· ' + escHtml(frStatus(f))}</span></button>`).join('') || '<div style="color:var(--muted);font-size:13px">אין תלמידים תואמים</div>';
+}
+function certPickStudent(id) {
+  const f = (DB.fundraisers || []).find(x => x.id === id); if (!f) return;
+  _ce.student = f;
+  document.getElementById('ce_chosen').innerHTML = `<div style="background:var(--bg2,#f4f6fb);border-radius:8px;padding:8px 12px"><b>${escHtml((f.lastName || '') + ' ' + (f.firstName || ''))}</b>
+    · שיעור ${escHtml(f.vaad || '—')} · ${escHtml(frStatus(f))}${f.email ? ' · ' + escHtml(f.email) : ' · <span style="color:var(--danger)">אין מייל</span>'}</div>`;
+  document.getElementById('ce_label').value = f.idKind === 'passport' ? 'passport' : 'id';
+}
+function _certIssueArgs() {
+  if (!_ce.student) { toastWarn('יש לבחור תלמיד'); return null; }
+  const typeId = document.getElementById('ce_type').value; if (!typeId) { toastWarn('אין סוג אישור פעיל'); return null; }
+  return { studentId: _ce.student.id, typeId, idLabel: document.getElementById('ce_label').value,
+    deliveryKind: document.getElementById('ce_dkind').value, deliveryEmail: (document.getElementById('ce_email').value || '').trim() };
+}
+async function certIssue() {
+  if (!needRole('edit', 'להפיק אישורים')) return;
+  if (_ce.busy) return;
+  const a = _certIssueArgs(); if (!a) return;
+  const ov = document.getElementById('ce_override');
+  if (ov && ov.checked) { a.override = true; a.bypassReason = (document.getElementById('ce_reason').value || '').trim(); if (a.bypassReason.length < 3) { toastWarn('דריסת זכאות דורשת סיבה'); return; } }
+  _ce.busy = true; const btn = document.getElementById('ce_go'); btn.disabled = true;
+  const res = document.getElementById('ce_res'); res.textContent = 'מפיק…';
+  const r = await certCall('issue', a);
+  _ce.busy = false; btn.disabled = false;
+  const row = r.request || {};
+  if (r.error) res.innerHTML = `<span style="color:var(--danger)">שגיאה: ${escHtml(CERT_REASON[r.error] || r.error)}</span>`;
+  else if (r.ok && row.status === 'done') res.innerHTML = `✅ האישור נשלח אל <b dir="ltr">${escHtml(row.delivery_email || '')}</b> · <a href="#" onclick="certViewPdf('${escHtml(row.id)}');return false">צפייה ב-PDF</a>`;
+  else if (r.ok) res.innerHTML = `⏳ הבקשה נקלטה (${escHtml(CERT_STATUS[row.status] || row.status)}${row.error_message ? ' — ' + escHtml(row.error_message) : ''}). תישלח אוטומטית; המצב ביומן הבקשות.`;
+  else res.innerHTML = `<span style="color:var(--danger)">🚫 לא הופק: ${escHtml(certReasonText(r.reason || row.block_reason || r.code))}</span>`;
+  _ce.logCache = null;
+}
+async function certIssuePreview() {
+  const a = _certIssueArgs(); if (!a) return;
+  const r = await certCall('preview', { typeId: a.typeId, studentId: a.studentId, withPdf: true });
+  if (!r.ok) { toastWarn(CERT_REASON[r.code] || r.error || 'שגיאה בתצוגה'); return; }
+  document.getElementById('ce_res').innerHTML = `<div style="white-space:pre-wrap;background:#fff;color:#111;border:1px solid var(--border);border-radius:8px;padding:14px">${escHtml(r.text)}</div>
+    ${r.missing && r.missing.length ? `<div style="color:var(--danger);font-size:12px;margin-top:6px">חסרים נתונים לנוסח זה: ${escHtml(r.missing.join(', '))}</div>` : ''}
+    ${r.truncated ? '<div style="color:var(--danger);font-size:12px">הטקסט ארוך מדי לעמוד אחד</div>' : ''}`;
+  _certOpenPdf(r.pdfBase64);
+}
+function _certOpenPdf(b64) {
+  if (!b64) return;
+  const bin = atob(b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  const url = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' }));
+  window.open(url, '_blank', 'noopener'); setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function certViewPdf(id) {
+  const r = await certCall('url', { requestId: id });
+  if (r.ok && r.url) window.open(r.url, '_blank', 'noopener'); else toastWarn('אין קובץ PDF לבקשה זו');
+}
+
+// ── tab 2: request log ──
+async function renderCertLog() {
+  const host = document.getElementById('certBody');
+  host.innerHTML = '<div class="card" style="padding:14px">טוען…</div>';
+  const { data, error } = await _sb.from('certificate_requests').select('*').order('requested_at', { ascending: false }).limit(300);
+  if (_ce.tab !== 'log') return;   // the user switched tab while this was loading
+  if (error) { host.innerHTML = '<div class="card" style="padding:14px">לא ניתן לטעון את היומן.</div>'; return; }
+  _ce.log = data || [];
+  host.innerHTML = `<div class="toolbar" style="gap:8px;margin-bottom:10px;flex-wrap:wrap">
+      <input class="form-control" id="cl_q" placeholder="חיפוש לפי שם…" style="max-width:220px" oninput="certLogFilter()">
+      <select class="filter-select" id="cl_status" onchange="certLogFilter()" aria-label="סטטוס"><option value="">כל הסטטוסים</option>${Object.keys(CERT_STATUS).map(k => `<option value="${k}">${CERT_STATUS[k]}</option>`).join('')}</select>
+      <select class="filter-select" id="cl_src" onchange="certLogFilter()" aria-label="מקור"><option value="">כל המקורות</option><option value="web">אתר</option><option value="phone">טלפון</option></select>
+      <button class="btn btn-outline btn-sm" onclick="renderCertLog()">↻ רענן</button><span id="cl_count" style="font-size:12px;color:var(--muted)"></span></div>
+    <div class="table-wrap"><div class="table-scroll"><table><thead><tr><th>זמן</th><th>מקור</th><th>תלמיד</th><th>אישור</th><th>סטטוס</th><th>יעד</th><th>הערה</th><th></th></tr></thead><tbody id="cl_rows"></tbody></table></div></div>`;
+  certLogFilter();
+}
+function certLogFilter() {
+  const q = ((document.getElementById('cl_q') || {}).value || '').trim(), st = (document.getElementById('cl_status') || {}).value, src = (document.getElementById('cl_src') || {}).value;
+  const tn = id => (_ce.types.find(t => t.id === id) || {}).name || '—';
+  const rows = (_ce.log || []).filter(r => (!st || r.status === st) && (!src || r.source === src) && (!q || ((r.student_snapshot || {}).name || '').includes(q)));
+  document.getElementById('cl_count').textContent = rows.length + ' בקשות';
+  document.getElementById('cl_rows').innerHTML = rows.map(r => {
+    const snap = r.student_snapshot || {};
+    const note = r.status === 'blocked' || r.status === 'not_found' ? certReasonText(r.block_reason) : (r.error_message ? escHtml(r.error_message) : '');
+    const canView = !!r.pdf_path, canResend = ['done', 'failed'].includes(r.status);
+    return `<tr><td style="white-space:nowrap">${escHtml(new Date(r.requested_at).toLocaleString('he-IL'))}</td><td>${r.source === 'phone' ? '☎️ טלפון' : '🖥 אתר'}</td>
+      <td>${escHtml(snap.name || '—')}${snap.shiur ? ' <span style="color:var(--muted)">(' + escHtml(snap.shiur) + ')</span>' : ''}${r.id_number_requested ? ` <span dir="ltr" style="color:var(--muted)">${escHtml(r.id_number_requested)}</span>` : ''}</td>
+      <td>${escHtml(tn(r.certificate_type_id))}</td><td><span class="badge">${escHtml(CERT_STATUS[r.status] || r.status)}</span></td>
+      <td dir="ltr" style="text-align:right">${escHtml(r.delivery_email || '')}</td><td style="font-size:12px">${note}${r.bypass_reason ? ' · דריסה: ' + escHtml(r.bypass_reason) : ''}</td>
+      <td style="white-space:nowrap">${canView ? `<button class="btn btn-outline btn-sm" title="צפייה" onclick="certViewPdf('${escHtml(r.id)}')">📄</button>` : ''}
+        ${canResend ? `<button class="btn btn-outline btn-sm" title="שליחה חוזרת" onclick="certResend('${escHtml(r.id)}')">✉️</button>` : ''}</td></tr>`;
+  }).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px">אין בקשות</td></tr>';
+}
+async function certResend(id) {
+  if (!needRole('edit', 'לשלוח אישורים')) return;
+  const typed = window.prompt('כתובת מייל לשליחה חוזרת (ריק = אותו יעד כמו בבקשה המקורית):', '');
+  if (typed === null) return;
+  const body = { requestId: id }; if (typed.trim()) { body.deliveryKind = 'typed'; body.deliveryEmail = typed.trim(); }
+  const r = await certCall('resend', body);
+  if (r.ok) { toast('השליחה החוזרת נקלטה'); renderCertLog(); } else toastWarn(CERT_REASON[r.code] || r.error || r.code || 'השליחה נכשלה');
+}
+
+// ── tab 3: types + wording ──
+function renderCertTypes() {
+  const host = document.getElementById('certBody');
+  host.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><span style="font-size:13px;color:var(--muted)">גרור שורה לשינוי הסדר (הסדר קובע את התפריט הטלפוני)</span>
+      <button class="btn btn-gold btn-sm" onclick="openCertType('')">+ סוג חדש</button></div>
+    <div class="table-wrap"><div class="table-scroll"><table><thead><tr><th></th><th>שם</th><th>פעיל</th><th>ספרה</th><th>גיל מינ׳</th><th>שיעורים</th><th>מלגה</th><th></th></tr></thead>
+    <tbody id="ct_rows">${_ce.types.map(t => `<tr draggable="true" data-id="${escHtml(t.id)}" ondragstart="certDragStart(event)" ondragover="event.preventDefault()" ondrop="certDrop(event)" style="${t.active ? '' : 'opacity:.55'}">
+      <td style="cursor:grab" title="גרור">⠿</td><td><b>${escHtml(t.name)}</b> <span dir="ltr" style="color:var(--muted);font-size:11px">${escHtml(t.code)}</span></td>
+      <td>${t.active ? '✓' : '—'}</td><td>${t.ivr_digit == null ? '—' : escHtml(String(t.ivr_digit))}</td><td>${t.min_age == null ? '—' : escHtml(String(t.min_age))}</td>
+      <td>${(t.allowed_shiurim || []).length ? escHtml(t.allowed_shiurim.join(', ')) : 'כולם'}</td><td>${t.blocked_for_scholarship ? 'חסום' : ''}</td>
+      <td><button class="btn btn-outline btn-sm" onclick="openCertType('${escHtml(t.id)}')">✏️ עריכה</button></td></tr>`).join('')}</tbody></table></div></div>`;
+}
+let _certDragId = null;
+function certDragStart(e) { _certDragId = e.currentTarget.dataset.id; e.dataTransfer.effectAllowed = 'move'; }
+async function certDrop(e) {
+  if (!needRole('admin', 'לשנות סדר')) return;
+  e.preventDefault();
+  const to = e.currentTarget.dataset.id; if (!_certDragId || _certDragId === to) return;
+  const arr = _ce.types.slice(); const from = arr.findIndex(t => t.id === _certDragId), at = arr.findIndex(t => t.id === to);
+  const [m] = arr.splice(from, 1); arr.splice(at, 0, m);
+  for (let i = 0; i < arr.length; i++) {
+    const so = (i + 1) * 10;
+    if (arr[i].sort_order !== so) { const { error } = await _sb.from('certificate_types').update({ sort_order: so }).eq('id', arr[i].id); if (error) { toastWarn('שמירת הסדר נכשלה'); break; } arr[i].sort_order = so; }
+  }
+  _ce.types = arr; renderCertTypes();
+}
+let _ctTimer = null;
+function openCertType(id) {
+  if (!needRole('admin', 'לערוך סוגי אישורים')) return;
+  const t = _ce.types.find(x => x.id === id) || { name: '', code: '', active: true, allowed_shiurim: [], template_html: '# כותרת\n\n{{שם}}, {{מסמך}}, שיעור {{שיעור}}, {{שנה_עברית}}.\n\nבברכה,\nהנהלת {{שם_המוסד}}' };
+  document.getElementById('ctTitle').textContent = id ? 'עריכת סוג אישור' : 'סוג אישור חדש';
+  document.getElementById('ct_id').value = id || '';
+  document.getElementById('ct_name').value = t.name || '';
+  const code = document.getElementById('ct_code'); code.value = t.code || ''; code.disabled = !!id;
+  document.getElementById('ct_minAge').value = t.min_age == null ? '' : t.min_age;
+  document.getElementById('ct_digit').value = t.ivr_digit == null ? '' : t.ivr_digit;
+  document.getElementById('ct_active').checked = t.active !== false;
+  document.getElementById('ct_blockSch').checked = !!t.blocked_for_scholarship;
+  document.getElementById('ct_schText').checked = !!t.uses_scholarship_text;
+  document.getElementById('ct_tpl').value = t.template_html || '';
+  const sel = new Set((t.allowed_shiurim || []).map(normShiur));
+  document.getElementById('ct_shiurim').innerHTML = frShiurim().map(s => `<label><input type="checkbox" class="ct_sh" value="${escHtml(s)}" ${sel.has(normShiur(s)) ? 'checked' : ''}> ${escHtml(s)}</label>`).join('');
+  document.getElementById('ct_vars').innerHTML = CERT_VARS.map(v => `<button type="button" dir="ltr" class="btn btn-outline btn-sm" style="padding:1px 7px;font-size:11px" onclick="certInsertVar('${v}')">{{${v}}}</button>`).join('');
+  const ps = document.getElementById('ct_prevStudent');
+  ps.innerHTML = '<option value="">תלמיד לדוגמה</option>' + (DB.fundraisers || []).filter(f => frIsActive(f)).slice(0, 400).map(f => `<option value="${escHtml(f.id)}">${escHtml((f.lastName || '') + ' ' + (f.firstName || ''))}</option>`).join('');
+  document.getElementById('ct_save').disabled = false;
+  openModal('certTypeModal'); certPreviewSoon(0);
+}
+function certInsertVar(v) {
+  const ta = document.getElementById('ct_tpl'), s = ta.selectionStart || 0, e = ta.selectionEnd || 0, ins = '{{' + v + '}}';
+  ta.value = ta.value.slice(0, s) + ins + ta.value.slice(e); ta.focus(); ta.selectionStart = ta.selectionEnd = s + ins.length; certPreviewSoon();
+}
+function _certPrevArgs() {
+  const id = document.getElementById('ct_id').value;
+  const a = { template: document.getElementById('ct_tpl').value, studentId: document.getElementById('ct_prevStudent').value || undefined };
+  if (id) a.typeId = id; else a.draft = { name: document.getElementById('ct_name').value, uses_scholarship_text: document.getElementById('ct_schText').checked };
+  return a;
+}
+function certPreviewSoon(delay) {
+  clearTimeout(_ctTimer);
+  _ctTimer = setTimeout(async () => {
+    const args = _certPrevArgs();
+    // the wording is rendered by the server (one engine); an unsaved "draft" only carries its display fields
+    if (args.typeId) { const t = _ce.types.find(x => x.id === args.typeId); if (t && t.uses_scholarship_text !== document.getElementById('ct_schText').checked) { args.draft = { name: document.getElementById('ct_name').value, uses_scholarship_text: document.getElementById('ct_schText').checked }; delete args.typeId; } }
+    const r = await certCall('preview', args);
+    const box = document.getElementById('ct_prev'), warn = document.getElementById('ct_prevWarn'); if (!box) return;
+    if (!r.ok) { box.textContent = ''; warn.textContent = CERT_REASON[r.code] || r.error || 'התצוגה המקדימה נכשלה'; return; }
+    box.textContent = r.text;
+    const w = [];
+    if (r.unknown && r.unknown.length) w.push('משתנים לא מוכרים: ' + r.unknown.map(u => '{{' + u + '}}').join(' '));
+    if (r.missing && r.missing.length && !r.sample) w.push('חסרים לתלמיד זה: ' + r.missing.join(', '));
+    warn.textContent = w.join(' · ');
+  }, delay == null ? 450 : delay);
+}
+async function certPreviewPdf() {
+  const a = _certPrevArgs(); a.withPdf = true;
+  const r = await certCall('preview', a);
+  if (!r.ok) { toastWarn(r.error || 'שגיאה'); return; }
+  if (r.truncated) toastWarn('הטקסט ארוך מדי לעמוד אחד — חלקו התחתון לא יופיע');
+  _certOpenPdf(r.pdfBase64);
+}
+async function saveCertType() {
+  if (!needRole('admin', 'לערוך סוגי אישורים')) return;
+  const id = document.getElementById('ct_id').value;
+  const name = document.getElementById('ct_name').value.trim(); if (!name) { toastWarn('יש להזין שם'); return; }
+  const code = document.getElementById('ct_code').value.trim();
+  if (!id && !/^[a-z0-9_]+$/.test(code)) { toastWarn('קוד: אותיות אנגליות קטנות, ספרות וקו תחתון בלבד'); return; }
+  const ma = document.getElementById('ct_minAge').value, dg = document.getElementById('ct_digit').value;
+  const row = {
+    name, active: document.getElementById('ct_active').checked, min_age: ma === '' ? null : Math.max(0, Math.min(120, parseInt(ma, 10) || 0)),
+    ivr_digit: dg === '' ? null : Math.max(0, Math.min(9, parseInt(dg, 10) || 0)),
+    allowed_shiurim: [...document.querySelectorAll('#ct_shiurim .ct_sh:checked')].map(c => c.value),
+    blocked_for_scholarship: document.getElementById('ct_blockSch').checked, uses_scholarship_text: document.getElementById('ct_schText').checked,
+    template_html: document.getElementById('ct_tpl').value,
+  };
+  if (!id) { row.code = code; row.sort_order = ((_ce.types[_ce.types.length - 1] || {}).sort_order || 0) + 10; }
+  document.getElementById('ct_save').disabled = true;
+  const q = id ? _sb.from('certificate_types').update(row).eq('id', id) : _sb.from('certificate_types').insert(row);
+  const { error } = await q;
+  document.getElementById('ct_save').disabled = false;
+  if (error) { toastWarn(/ivr_digit|duplicate/.test(error.message || '') ? 'הספרה כבר בשימוש בסוג אחר' : 'השמירה נכשלה: ' + (error.message || '')); return; }
+  closeModal('certTypeModal'); toast('נשמר'); await certLoad(); renderCertTypes();
+}
+
+// ── tab 4: settings ──
+const CERT_SET_FIELDS = [
+  ['sender_name', 'שם השולח (גם כותרת המכתב)', 'text'], ['office_email', 'מייל המשרד', 'email'], ['alert_email', 'מייל להתראות (מכסה/תקלות)', 'email'],
+  ['daily_limit_per_student', 'מכסה יומית לתלמיד', 'number'], ['provider_daily_limit', 'מכסת מיילים יומית של הספק', 'number'],
+  ['school_year_override', 'דריסת שנת לימודים (ריק = אוטומטי, למשל תשפ״ז)', 'text'],
+  ['letterhead_footer', 'כותרת תחתונה במכתב (פרטי העמותה)', 'textarea'], ['scholarship_text', 'משפט מלגה', 'textarea'],
+  ['email_subject', 'נושא המייל', 'text'], ['email_body_student', 'גוף המייל — לתלמיד', 'textarea'], ['email_body_other', 'גוף המייל — למשרד / כתובת אחרת', 'textarea'], ['email_signature', 'חתימת המייל', 'textarea'],
+];
+function renderCertSettings() {
+  const s = _ce.settings || {};
+  const f = CERT_SET_FIELDS.map(([k, l, ty]) => `<div class="fg" style="${ty === 'textarea' ? 'grid-column:1/-1' : ''}"><label class="form-label" for="cs_${k}">${escHtml(l)}</label>${
+    ty === 'textarea' ? `<textarea class="form-control" id="cs_${k}" rows="3">${escHtml(s[k] == null ? '' : s[k])}</textarea>`
+      : `<input class="form-control" id="cs_${k}" type="${ty}" ${ty === 'email' ? 'dir="ltr"' : ''} value="${escHtml(s[k] == null ? '' : s[k])}">`}</div>`).join('');
+  const file = (k, l) => `<div class="fg"><label class="form-label" for="cs_file_${k}">${l}</label><input type="file" id="cs_file_${k}" accept="image/png,image/jpeg" onchange="certUpload('${k}',this)">
+      <div style="font-size:11px;color:var(--muted)" id="cs_cur_${k}">${s[k + '_path'] ? 'קיים: ' + escHtml(s[k + '_path']) : 'לא הועלה'}</div></div>`;
+  document.getElementById('certBody').innerHTML = `<div class="card" style="padding:16px;max-width:900px">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">${f}</div>
+    <div style="display:flex;gap:18px;flex-wrap:wrap;margin:8px 0"><label><input type="checkbox" id="cs_require_active_status" ${s.require_active_status !== false ? 'checked' : ''}> רק תלמיד בסטטוס "פעיל" זכאי</label>
+      <label><input type="checkbox" id="cs_phone_match_required" ${s.phone_match_required ? 'checked' : ''}> בערוץ הטלפון: הטלפון המתקשר חייב להתאים לתלמיד</label></div>
+    <h4 style="margin:12px 0 6px">נייר מכתבים (PNG / JPG, עד 2MB)</h4>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">${file('logo', 'לוגו')}${file('signature', 'חתימה')}${file('stamp', 'חותמת')}</div>
+    <button class="btn btn-navy" onclick="saveCertSettings()" style="margin-top:10px">שמור הגדרות</button> <span id="cs_msg" role="status" style="font-size:13px"></span></div>`;
+}
+async function saveCertSettings() {
+  if (!needRole('admin', 'לערוך הגדרות')) return;
+  const o = {};
+  for (const [k, , ty] of CERT_SET_FIELDS) {
+    const v = document.getElementById('cs_' + k).value;
+    o[k] = ty === 'number' ? (v === '' ? null : Math.max(0, parseInt(v, 10) || 0)) : (v.trim() === '' && ['office_email', 'alert_email', 'school_year_override'].includes(k) ? null : v);
+  }
+  o.require_active_status = document.getElementById('cs_require_active_status').checked;
+  o.phone_match_required = document.getElementById('cs_phone_match_required').checked;
+  for (const k of ['office_email', 'alert_email']) if (o[k] && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o[k])) { toastWarn('כתובת מייל לא תקינה'); return; }
+  const { error } = await _sb.from('cert_settings').update(o).eq('id', true);
+  document.getElementById('cs_msg').textContent = error ? 'השמירה נכשלה' : 'נשמר ✓';
+  if (!error) { await certLoad(); toast('ההגדרות נשמרו'); }
+}
+async function certUpload(kind, input) {
+  if (!needRole('admin', 'להעלות קבצים')) return;
+  const file = input.files && input.files[0]; if (!file) return;
+  if (!/^image\/(png|jpeg)$/.test(file.type) || file.size > 2 * 1024 * 1024) { toastWarn('קובץ PNG/JPG עד 2MB בלבד'); input.value = ''; return; }
+  const path = kind + (file.type === 'image/png' ? '.png' : '.jpg');
+  const up = await _sb.storage.from('letterhead').upload(path, file, { upsert: true, contentType: file.type });
+  if (up.error) { toastWarn('ההעלאה נכשלה'); return; }
+  const { error } = await _sb.from('cert_settings').update({ [kind + '_path']: path }).eq('id', true);
+  if (error) { toastWarn('השמירה נכשלה'); return; }
+  await certLoad(); document.getElementById('cs_cur_' + kind).textContent = 'קיים: ' + path; toast('הקובץ הועלה');
+}
 
 // ══ CLOUD STATUS CHECK ══
 async function checkCloudStatus() {
