@@ -8,9 +8,13 @@
     "test": "bash run-all.sh"
   },
   "devDependencies": {
+    "@expo-google-fonts/heebo": "^0.4.2",
     "@hebcal/core": "^6.17.1",
+    "@pdf-lib/fontkit": "^1.1.1",
     "axe-core": "4.10.2",
+    "bidi-js": "^1.1.0",
     "esbuild": "0.24.0",
+    "pdf-lib": "^1.17.1",
     "playwright": "^1.50.0"
   }
 }

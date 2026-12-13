@@ -9,7 +9,7 @@ if ! curl -s -o /dev/null -w '%{http_code}' "${QA_URL:-http://localhost:8123/ind
 fi
 fail=0
 run() { echo "== $1"; if node "$1" 2>&1 | grep -v "Failed to load resource\|Geocode error\|^ *at " | grep -E "FAIL|PASS ALL|ALL .*PASS|FATAL|PAGEERROR|distinct errors|violation types|h-scroll" | grep -qE "FAIL|FATAL|PAGEERROR|distinct errors: [1-9]"; then echo "   ✗ $1"; fail=1; else echo "   ✓ $1"; fi; }
-for t in smoke.js qa-flows.js qa-students.js qa-notify.js qa-merge.js qa-xss.js qa-viewer.js qa-mobile.js qa-viewports.js qa-mobile-save.js qa-sync-e2e.js qa-chat.js qa-routing-cache.js qa-keyboard.js qa-clickall.js qa-a11y.js qa-roles.js qa-perf.js; do run "$t"; done
+for t in smoke.js qa-flows.js qa-students.js qa-certs.js qa-notify.js qa-merge.js qa-xss.js qa-viewer.js qa-mobile.js qa-viewports.js qa-mobile-save.js qa-sync-e2e.js qa-chat.js qa-routing-cache.js qa-keyboard.js qa-clickall.js qa-a11y.js qa-roles.js qa-perf.js; do run "$t"; done
 # (Re)build the edge-function bundles when missing or stale, so the unit test
 # below always runs against the current TypeScript sources.
 stale=0
@@ -19,6 +19,9 @@ done
 if [ "$stale" = 1 ]; then bash build-edge.sh; fi
 run test-edge.js
 run test-cert-engine.mjs
+run test-cert-service.mjs
+# the certificates Edge Function (Deno TS) must at least parse
+if npx --yes esbuild ../supabase/functions/certificates/index.ts --log-level=error --outfile=/dev/null; then echo "   ✓ certificates/index.ts parses"; else echo "   ✗ certificates/index.ts"; fail=1; fi
 # SQL migrations + RLS on a throw-away local Postgres (skips when none is installed)
 if bash test-sql.sh 2>&1 | grep -E '^(PASS|FAIL|ERROR|ALL|SKIP)' | grep -qE 'FAIL|ERROR'; then echo "   ✗ test-sql.sh"; fail=1; else echo "   ✓ test-sql.sh"; fi
 exit $fail

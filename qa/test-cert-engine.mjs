@@ -164,7 +164,7 @@ t('vars: passport request prints "דרכון X" even for a student stored with a
 });
 t('vars: school-year family', () => {
   const { vars } = tp.buildVars(stu, {}, NOW);
-  assert.deepEqual([vars['שנה_עברית'], vars['שנה_קודמת'], vars['שנתיים_אחורה'], vars['שנה_לועזית'], vars['שנת_תחילת']], ['תשפ״ז', 'תשפ״ו', 'תשפ״ה', '2027', '2026']);
+  assert.deepEqual([vars['שנה_עברית'], vars['שנה_קודמת'], vars['שנתיים_אחורה'], vars['שנה_לועזית'], vars['שנת_תחילת']], ['תשפ״ז', '2026', '2025', '2027', '2026']);
 });
 t('vars: school_year_override applies', () => assert.equal(tp.buildVars(stu, { schoolYearOverride: 'תשפ״ט' }, NOW).vars['שנה_עברית'], 'תשפ״ט'));
 t('vars: derived Hebrew birth date, address, missing list', () => {

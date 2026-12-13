@@ -79,3 +79,21 @@ export function schoolYear(now = new Date(), override = null) {
     overridden: !!parsed,
   };
 }
+
+function israelOffsetMinutes(at) {
+  const p = new Intl.DateTimeFormat('en-US', { timeZone: ISRAEL_TZ, timeZoneName: 'longOffset', hour: '2-digit' }).formatToParts(at);
+  const v = (p.find((x) => x.type === 'timeZoneName') || {}).value || 'GMT+02:00';
+  const m = /GMT([+-])(\d{2}):?(\d{2})?/.exec(v);
+  return m ? (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + +(m[3] || 0)) : 120;
+}
+/** The instant at which the current Israel civil day started (for "today" quotas). */
+export function israelDayStart(now = new Date()) {
+  const { y, m, d } = israelCivilDate(now);
+  const guess = Date.UTC(y, m - 1, d) - israelOffsetMinutes(now) * 60000;
+  return new Date(Date.UTC(y, m - 1, d) - israelOffsetMinutes(new Date(guess)) * 60000);
+}
+/** Start of the NEXT Israel day plus a few minutes (when a quota-blocked request should be retried). */
+export function nextIsraelDayStart(now = new Date(), plusMinutes = 5) {
+  const t = israelDayStart(new Date(israelDayStart(now).getTime() + 36 * 3600000));
+  return new Date(t.getTime() + plusMinutes * 60000);
+}

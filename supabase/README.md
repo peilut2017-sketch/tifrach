@@ -9,7 +9,8 @@ supabase/
 │   ├── 0001_init.sql               טבלת app_state + RLS + טריגר + seed
 │   ├── 0002_edge_atomic_writes.sql פונקציות SQL אטומיות ל-Edge Functions
 │   ├── 0003_delete_hardening.sql   מחיקה מותרת רק לשורות נוכחות (לא לשורת main)
-│   └── 0004_student_certificates.sql  אישורי תלמיד: סוגים, בקשות, הגדרות, הקלטות, יומן, טבלת-צל לתלמידים (+ RLS)
+│   ├── 0004_student_certificates.sql  אישורי תלמיד: סוגים, בקשות, הגדרות, הקלטות, יומן, טבלת-צל לתלמידים (+ RLS)
+│   └── 0005_certificate_templates.sql הגדרות מייל, משפט מלגה וטיוטות נוסחים לאישורים (לא דורס נוסח קיים)
 └── functions/
     ├── self-service/index.ts       פורטל עדכון עצמי לתורם (מאובטח בטוקן)
     └── yemot-ivr/index.ts          Webhook לתרומות טלפוניות (אופציונלי)
@@ -38,9 +39,27 @@ supabase link --project-ref <YOUR_PROJECT_REF>
 ```bash
 supabase db push
 ```
-**לחלופין ידני** (בלי CLI): Dashboard → SQL Editor → New query → הדבק את תוכן `migrations/0001_init.sql` → Run, ואז את `migrations/0002_edge_atomic_writes.sql` → Run, ואז את `migrations/0003_delete_hardening.sql` → Run, ואז את `migrations/0004_student_certificates.sql` → Run.
+**לחלופין ידני** (בלי CLI): Dashboard → SQL Editor → New query → הדבק את תוכן `migrations/0001_init.sql` → Run, ואז את `migrations/0002_edge_atomic_writes.sql` → Run, ואז את `migrations/0003_delete_hardening.sql` → Run, ואז את `migrations/0004_student_certificates.sql` → Run, ואז את `migrations/0005_certificate_templates.sql` → Run.
 
 > **מיגרציה 0004 (אישורי תלמיד):** מוסיפה טבלאות בלבד, בלי לשנות או למחוק נתונים קיימים, וניתנת להרצה חוזרת. היא יוצרת `students_index` (עותק קריאה-בלבד של התלמידים, מתעדכן אוטומטית בכל שמירה, וכשל בו אינו מפיל שמירה), `certificate_types`, `cert_settings`, `certificate_requests`, `ivr_sessions`, `ivr_prompts`, `cert_audit_log`, ושתי קטגוריות Storage פרטיות (`certificates`, `letterhead`). ההרשאות נקראות מרשימת המשתמשים של האפליקציה לפי מייל: מנהל ראשי / מנהל = כתיבה, עורך ("מזכירות") = קריאה, מבקר = אין גישה. הרצה מקומית של המיגרציות והבדיקות: `bash qa/test-sql.sh`.
+
+### אישורי תלמיד — הפעלה (פונקציה, מייל, תור)
+1. **מיגרציות 0004 + 0005** (למעלה). אחרי זה בעמוד "אישורי תלמיד" באתר מופיעים סוגי האישורים והטיוטות לנוסחים.
+2. **פריסת הפונקציה:** `supabase functions deploy certificates` (הגדרות ב-`config.toml`; חבילות npm ממופות ב-`functions/certificates/deno.json`).
+3. **סודות הפונקציה** (Dashboard → Edge Functions → Secrets, או `supabase secrets set …`): `RESEND_API_KEY` ו-`RESEND_FROM` (כתובת השולח מדומיין מאומת ב-Resend, למשל `certs@your-domain.org`). אין סודות בקוד ולא בבסיס הנתונים.
+4. **הגדרות באתר** (אישורי תלמיד ← הגדרות): מייל המשרד, מייל להתראות, מכסות, כותרת תחתונה, והעלאת נייר מכתבים (תמונת עמוד מלא), חתימה וחותמת (נשמרים ב-Storage פרטי).
+5. **תור שליחה:** הפקה מהאתר נשלחת מיד. בקשות שנכשלו זמנית (או שנדחו עקב מכסה יומית) נשלחות מחדש אוטומטית בעזרת משימה מתוזמנת שקוראת לפונקציה פעם בדקה — מפתח ה-service-role נשמר ב-Vault ולא בקוד:
+```sql
+-- Dashboard → Database → Extensions: להפעיל pg_cron ו-pg_net.  Vault: secret בשם service_role_key.
+select cron.schedule('certificates-queue', '* * * * *', $$
+  select net.http_post(
+    url     := 'https://<PROJECT_REF>.supabase.co/functions/v1/certificates',
+    headers := jsonb_build_object('Content-Type','application/json',
+               'Authorization','Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'service_role_key')),
+    body    := '{"action":"process"}'::jsonb) $$);
+```
+   הפעולה `process` מתקבלת **רק** עם מפתח ה-service-role (השוואה בזמן קבוע); משתמש רגיל מקבל 403.
+6. בדיקות מקומיות: `cd qa && node test-cert-engine.mjs && node test-cert-service.mjs && node qa-certs.js`.
 >
 > סוגי האישורים נזרעים עם ברירות המחדל מהמסמך, והלא-מוכרעים ("תלמיד כללי", "ארנונה לשיעור א") מושבתים עד להחלטה. את כל הערכים אפשר לשנות בממשק הניהול (שלב 3).
 

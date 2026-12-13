@@ -19,3 +19,8 @@ verify_jwt = false
 # Requires the caller's JWT; the function re-checks the role server-side.
 [functions.admin-users]
 verify_jwt = true
+
+# certificates: student-certificates module (website: preview / issue / resend / signed URL; "process" = queue worker,
+# callable only with the service-role key). Needs RESEND_API_KEY + RESEND_FROM in the function secrets.
+[functions.certificates]
+verify_jwt = true
