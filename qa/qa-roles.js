@@ -16,9 +16,9 @@ const EDIT_ONLY = ['confirmAddAffil','confirmAddOpt','addCustomExpOption','saveD
   'openNewDonorModal','saveDonor','openQuickDonationModal','saveFR','saveFRandNew','frLinkParent','frUnlinkParent','frAddParentAffil','certIssue','certResend'];
 const ADMIN_ONLY = ['openSettingsModal','saveSettings','saveUsers','openUsersModal','openGeocodeBatchModal',
   'runGeocodeBatch','undoAuditEntry','saveNedarimSettings','saveEmailSettings','saveYemotSettings','saveGmapsKey',
-  'openCertType','saveCertType','saveCertSettings','certUpload','certDrop'];
+  'openCertType','saveCertType','saveCertSettings','certUpload','certDrop','saveCertIvrParams','resetCertIvrParams','saveCertPrompts'];
 const IMPORT_ONLY = ['openImportModal','openNedarimImport','openFRImportModal','frImpDoImport'];
-const EXPORT_ONLY = ['openReportsModal','openLabelsWizard','openSendEmailModal','openIOCenter'];
+const EXPORT_ONLY = ['openReportsModal','openLabelsWizard','openSendEmailModal','openIOCenter','certLogCsv','exportFRMissing'];
 
 (async () => {
   const browser = await chromium.launch({ ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}), args: ['--no-sandbox'] });

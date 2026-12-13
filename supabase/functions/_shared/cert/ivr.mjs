@@ -16,6 +16,28 @@ export const DEFAULT_PARAMS = {
   max_calls_per_phone: 8,
 };
 
+/**
+ * The parameters are edited by an admin in the browser and end up inside a `read=` command, so they are normalised here, on the server:
+ * numbers are clamped to a sane range, flags are real booleans, and text may not contain the command's own separators (`,` `=` `&` `|`).
+ */
+export const PARAM_LIMITS = {
+  id_min_digits: [1, 12], id_max_digits: [1, 20], id_timeout: [3, 60], mail_timeout: [5, 120], menu_timeout: [3, 60],
+  max_id_attempts: [1, 10], max_mail_attempts: [1, 10], max_menu_attempts: [1, 10], max_steps: [10, 200], max_calls_per_phone: [1, 100],
+};
+export function normalizeParams(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const P = { ...DEFAULT_PARAMS };
+  for (const k of Object.keys(DEFAULT_PARAMS)) {
+    if (!(k in r) || r[k] == null) continue;
+    const d = DEFAULT_PARAMS[k];
+    if (typeof d === 'boolean') P[k] = r[k] === true || r[k] === 'true' || r[k] === 1;
+    else if (typeof d === 'number') { const n = Math.round(Number(r[k])); const [lo, hi] = PARAM_LIMITS[k] || [0, 1e6]; if (Number.isFinite(n)) P[k] = Math.min(hi, Math.max(lo, n)); }
+    else { const t = String(r[k]).replace(/[,=&|\r\n\t]/g, '').trim().slice(0, 40); if (t) P[k] = t; }
+  }
+  if (P.id_min_digits > P.id_max_digits) P.id_min_digits = P.id_max_digits;
+  return P;
+}
+
 /** constant-time string compare (length is not leaked beyond the loop bound) */
 export function safeEqual(a, b) {
   const x = new TextEncoder().encode(String(a == null ? '' : a)), y = new TextEncoder().encode(String(b == null ? '' : b));
@@ -63,7 +85,7 @@ export async function handleIvr(deps, query) {
 
   let ctx;
   try { ctx = await svc.ivrContext(); } catch { return { status: 200, body: buildPlayHangup(['t-' + sanitizeTts('אירעה שגיאה, נסה שוב מאוחר יותר')]) }; }
-  const P = { ...DEFAULT_PARAMS, ...((ctx.settings && ctx.settings.ivr_params) || {}) };
+  const P = normalizeParams(ctx.settings && ctx.settings.ivr_params);
   const phone = digitsOnly(q.ApiPhone).slice(0, 20) || null;
 
   // spoken element for a prompt key: a recording (file path, without extension — a dot would be the element separator) or the computer voice
@@ -73,6 +95,7 @@ export async function handleIvr(deps, query) {
     const text = sanitizeTts((p && p.tts_text) || fallback || String(key).replace(/_/g, ' '));
     return 't-' + (text || 'שגיאה');
   };
+  const typeEl = (code) => el('שם_אישור_' + code, ((ctx.types || []).find((t) => t.code === code) || {}).name);   // a type added later has no prompt row yet → its name
   const say = (keys) => keys.map((k) => (typeof k === 'string' && /^[tf]-/.test(k) ? k : el(k)));
   const end = async (elements) => { await dropSession(); return { status: 200, body: buildPlayHangup(elements) }; };
   const fail = (key = 'שגיאה_כללית') => end(say([key]));
@@ -153,12 +176,12 @@ export async function handleIvr(deps, query) {
         const type = ctx.types.find((t) => String(t.ivr_digit) === val);
         if (!type) { if (bump('cert') >= Number(P.max_menu_attempts)) return fail(); return askMenu(); }
         S.typeId = type.id; S.typeCode = type.code;
-        if (P.confirm_certificate_choice === true) return ask('certok', 'cok', say(['שם_אישור_' + type.code, 'אישור_בחירה']), spec.pick());
+        if (P.confirm_certificate_choice === true) return ask('certok', 'cok', [typeEl(type.code), ...say(['אישור_בחירה'])], spec.pick());
         return afterChoice();
       }
       case 'certok': {
         if (val === '2') return askMenu();
-        if (val !== '1') { if (bump('certok') >= Number(P.max_menu_attempts)) return fail(); return ask('certok', 'cok', say(['שם_אישור_' + S.typeCode, 'אישור_בחירה']), spec.pick()); }
+        if (val !== '1') { if (bump('certok') >= Number(P.max_menu_attempts)) return fail(); return ask('certok', 'cok', [typeEl(S.typeCode), ...say(['אישור_בחירה'])], spec.pick()); }
         return afterChoice();
       }
       case 'dest': {
@@ -200,6 +223,6 @@ export async function handleIvr(deps, query) {
     if (!r.ok) return end(say([r.ivrPromptKey || 'שגיאה_כללית']));
     if (deps.waitUntil) deps.waitUntil(svc.processQueue({ limit: 1, onlyId: r.request.id }).catch(() => {}));
     const success = deliveryKind === 'typed' ? 'הצלחה_מייל_שהוקש' : deliveryKind === 'office' ? (fallback ? 'הצלחה_מזכירות' : 'הצלחה_משרד') : 'הצלחה';
-    return end(say(['שם_אישור_' + S.typeCode, success]));
+    return end([typeEl(S.typeCode), ...say([success])]);
   }
 }

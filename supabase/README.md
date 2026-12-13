@@ -39,11 +39,13 @@ supabase link --project-ref <YOUR_PROJECT_REF>
 ```bash
 supabase db push
 ```
-**לחלופין ידני** (בלי CLI): Dashboard → SQL Editor → New query → הדבק את תוכן `migrations/0001_init.sql` → Run, ואז את `migrations/0002_edge_atomic_writes.sql` → Run, ואז את `migrations/0003_delete_hardening.sql` → Run, ואז את `migrations/0004_student_certificates.sql` → Run, ואז את `migrations/0005_certificate_templates.sql` → Run.
+**לחלופין ידני** (בלי CLI): Dashboard → SQL Editor → New query → הדבק את תוכן `migrations/0001_init.sql` → Run, ואז את `migrations/0002_edge_atomic_writes.sql` → Run, ואז את `migrations/0003_delete_hardening.sql` → Run, ואז את `migrations/0004_student_certificates.sql` → Run, ואז את `migrations/0005_certificate_templates.sql` → Run, ואז את `migrations/0006_backups_bucket.sql` → Run.
 
 > **מיגרציה 0004 (אישורי תלמיד):** מוסיפה טבלאות בלבד, בלי לשנות או למחוק נתונים קיימים, וניתנת להרצה חוזרת. היא יוצרת `students_index` (עותק קריאה-בלבד של התלמידים, מתעדכן אוטומטית בכל שמירה, וכשל בו אינו מפיל שמירה), `certificate_types`, `cert_settings`, `certificate_requests`, `ivr_sessions`, `ivr_prompts`, `cert_audit_log`, ושתי קטגוריות Storage פרטיות (`certificates`, `letterhead`). ההרשאות נקראות מרשימת המשתמשים של האפליקציה לפי מייל: מנהל ראשי / מנהל = כתיבה, עורך ("מזכירות") = קריאה, מבקר = אין גישה. הרצה מקומית של המיגרציות והבדיקות: `bash qa/test-sql.sh`.
 
 ### אישורי תלמיד — הפעלה (פונקציה, מייל, תור)
+> **מסמך הפעלה מלא** (סודות, ימות המשיח, הקלטות, משימות מתוזמנות, גיבוי, שיחת בדיקה): [OPERATIONS.md](OPERATIONS.md).
+
 1. **מיגרציות 0004 + 0005** (למעלה). אחרי זה בעמוד "אישורי תלמיד" באתר מופיעים סוגי האישורים והטיוטות לנוסחים.
 2. **פריסת הפונקציה:** `supabase functions deploy certificates` (הגדרות ב-`config.toml`; חבילות npm ממופות ב-`functions/certificates/deno.json`).
 3. **סודות הפונקציה** (Dashboard → Edge Functions → Secrets, או `supabase secrets set …`): `RESEND_API_KEY` ו-`RESEND_FROM` (כתובת השולח מדומיין מאומת ב-Resend, למשל `certs@your-domain.org`). אין סודות בקוד ולא בבסיס הנתונים.

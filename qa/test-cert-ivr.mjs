@@ -73,7 +73,7 @@ function phoneCall(w, { callId = 'C1', phone = '0501234567' } = {}) {
 }
 const fields = (body) => body.replace(/^read=[^=]*=/, '').split(',');
 const elems = (body) => (body.startsWith('read=') ? body.slice(5, body.indexOf('=', 5)) : body.replace(/^id_list_message=/, '').replace(/&go_to_folder=hangup$/, '')).split('.');
-const walkToMenu = async (c, id = '12345678') => { await c.start(); await c.key(id); await c.key('1'); await c.key('1'); };
+const walkToMenu = async (c, id = '12345678') => { await c.start(); await c.key(id); await c.key('1'); return c.key('1'); };
 
 await t('wrong or missing key → forbidden (also a rotation key works; a too-short key never authenticates)', async () => {
   const w = world();
@@ -243,6 +243,24 @@ await t('a failure inside the call never leaks details: generic error + hang-up'
 await t('missing call id is rejected; missing recording keys fall back to a readable default', async () => {
   const w = world(); assert.equal((await ivr.handleIvr(w.deps, { key: KEY })).status, 400);
   const empty = world({ prompts: {} }); const r = await phoneCall(empty).start(); assert.ok(r.body.startsWith('read=t-שלום הקש מספר=id,'), r.body);
+});
+
+await t('a type without its own prompt rows is still spoken by its name (not by a machine key)', async () => {
+  const w = world({ params: { choose_destination: false } });
+  w.db.tables.ivr_prompts = w.db.tables.ivr_prompts.filter((p) => !p.key.startsWith('שם_אישור_') && !p.key.startsWith('תפריט_'));
+  const c = phoneCall(w); const m = await walkToMenu(c); assert.ok(m.body.includes('t-לאישור לבנק הקש 1'), m.body);
+  const r = await c.key('1'); assert.equal(r.body, 'id_list_message=t-אישור לבנק.t-האישור יישלח למייל התלמיד&go_to_folder=hangup');
+});
+await t('admin-edited parameters are normalised on the server (ranges, booleans, no command separators)', async () => {
+  const P = ivr.normalizeParams({ id_max_digits: 999, id_min_digits: 0, id_timeout: 'abc', mail_timeout: -5, choose_destination: 'false', confirm_certificate_choice: 'true',
+    read_display: 'NO,evil=1&x|y', mail_keyboard: '', max_id_attempts: 2.6, bogus: 1 });
+  assert.equal(P.id_max_digits, 20); assert.equal(P.id_min_digits, 1); assert.equal(P.id_timeout, 10, 'garbage keeps the default'); assert.equal(P.mail_timeout, 5);
+  assert.equal(P.choose_destination, false); assert.equal(P.confirm_certificate_choice, true);
+  assert.equal(P.read_display, 'NOevil1xy'); assert.equal(P.mail_keyboard, 'EmailKeyboard'); assert.equal(P.max_id_attempts, 3); assert.ok(!('bogus' in P));
+  assert.deepEqual(ivr.normalizeParams(null), ivr.DEFAULT_PARAMS);
+  assert.ok(ivr.normalizeParams({ id_min_digits: 9, id_max_digits: 5 }).id_min_digits <= 5);
+  const w = world({ params: { read_display: 'NO,1,2,3=4' } }); const r = await phoneCall(w).start();
+  assert.equal(r.body.split('=').length, 3, r.body); assert.equal(r.body.split(',').length, 15, r.body);
 });
 
 fs.rmSync(dst, { recursive: true, force: true });

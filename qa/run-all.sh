@@ -21,8 +21,9 @@ run test-edge.js
 run test-cert-engine.mjs
 run test-cert-service.mjs
 run test-cert-ivr.mjs
+run test-cert-maintenance.mjs
 # the certificates Edge Function (Deno TS) must at least parse
-for f in certificates certificates-ivr; do if npx --yes esbuild ../supabase/functions/$f/index.ts --log-level=error --outfile=/dev/null; then echo "   ✓ $f/index.ts parses"; else echo "   ✗ $f/index.ts"; fail=1; fi; done
+for f in certificates certificates-ivr maintenance; do if npx --yes esbuild ../supabase/functions/$f/index.ts --log-level=error --outfile=/dev/null; then echo "   ✓ $f/index.ts parses"; else echo "   ✗ $f/index.ts"; fail=1; fi; done
 # SQL migrations + RLS on a throw-away local Postgres (skips when none is installed)
 if bash test-sql.sh 2>&1 | grep -E '^(PASS|FAIL|ERROR|ALL|SKIP)' | grep -qE 'FAIL|ERROR'; then echo "   ✗ test-sql.sh"; fail=1; else echo "   ✓ test-sql.sh"; fi
 exit $fail

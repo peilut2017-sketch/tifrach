@@ -28,3 +28,7 @@ verify_jwt = true
 # certificates-ivr: the Yemot HaMashiach extension for student certificates (server-to-server: no user JWT, protected by IVR_KEY).
 [functions.certificates-ivr]
 verify_jwt = false
+
+# maintenance: keep-alive ping + weekly backup, called by pg_cron with the service-role key (checked in the function).
+[functions.maintenance]
+verify_jwt = true
