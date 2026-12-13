@@ -282,8 +282,8 @@ td .btn, .t10 .btn, .row-actions .btn, .future-item-actions .btn, .dc-m-btns .bt
   transition: all var(--tr); color: var(--stone-600);
 }
 .btn-icon:hover { background: var(--primary-bg); border-color: var(--primary-border); color: var(--primary); transform: translateY(-1px) }
-.btn-icon.wa { background: var(--success-bg); border-color: var(--success-border); color: var(--success) }
-.btn-icon.wa:hover { background: var(--success); color: #fff; border-color: var(--success) }
+.btn-icon.wapp { background: var(--success-bg); border-color: var(--success-border); color: var(--success) }
+.btn-icon.wapp:hover { background: var(--success); color: #fff; border-color: var(--success) }
 .btn-icon.em { background: var(--stone-50); border-color: var(--border); color: var(--stone-600) }
 .btn-icon.em:hover { background: var(--ink); color: #fff; border-color: var(--ink) }
 
@@ -657,6 +657,18 @@ tr:hover td { background: var(--primary-bg) }
 .wa-side-head{background:var(--wa-panel);padding:8px 14px;display:flex;align-items:center;justify-content:space-between;min-height:59px}
 .wa-me{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;min-width:0}
 .wa-side-actions{display:flex;gap:2px;align-items:center}
+#chatPushHost{position:fixed;top:14px;left:14px;z-index:100000;display:flex;flex-direction:column;gap:8px;width:min(340px,calc(100vw - 28px));pointer-events:none}
+.chat-push{pointer-events:auto;background:#fff;border:1px solid var(--border);border-right:4px solid #00a884;border-radius:12px;box-shadow:0 10px 30px rgba(18,33,63,.22);padding:10px 12px;display:flex;gap:10px;align-items:flex-start;cursor:pointer;animation:chatPushIn .25s ease;direction:rtl;font-family:'Heebo',sans-serif}
+.chat-push:hover{background:var(--stone-50)}
+.chat-push .cp-av{width:36px;height:36px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0}
+.chat-push .cp-main{flex:1;min-width:0}
+.chat-push .cp-title{font-weight:700;font-size:13px;color:var(--ink,#12213f);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chat-push .cp-body{font-size:13px;color:var(--stone-600,#47546e);margin-top:2px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.chat-push .cp-foot{margin-top:4px;font-size:11px}
+.chat-push .cp-foot button{background:none;border:none;padding:0;color:var(--muted);cursor:pointer;text-decoration:underline;font-size:11px;font-family:inherit;min-height:0}
+.chat-push .cp-x{background:none;border:none;color:var(--muted);cursor:pointer;font-size:14px;padding:2px 4px;min-height:0;line-height:1}
+@keyframes chatPushIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.chat-push{animation:none}}
 .wa-ib{background:none;border:none;cursor:pointer;font-size:18px;color:#54656f;width:38px;height:38px;min-height:0;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;padding:0;flex-shrink:0}
 .wa-ib:hover{background:rgba(0,0,0,.06)}
 .wa-search{padding:7px 12px;background:#fff;border-bottom:1px solid #e9edef}
@@ -1729,6 +1741,7 @@ tr:hover td { background: var(--primary-bg) }
       <div class="wa-side-head">
         <div class="wa-me"><span class="wa-avatar" id="waMeAvatar" style="width:40px;height:40px;font-size:14px"></span><span>הודעות</span></div>
         <div class="wa-side-actions">
+          <button class="wa-ib" id="waMuteBtn" title="השתקת צליל הודעות" aria-label="השתקת צליל הודעות" onclick="toggleChatMute()">🔔</button>
           <button class="wa-ib" title="שיחה חדשה / קבוצה" onclick="openNewChatModal()">✚</button>
           <div class="more-menu">
             <button class="wa-ib" title="אפשרויות" onclick="toggleMoreMenu('waMoreMenu')">⋮</button>
@@ -2104,7 +2117,8 @@ tr:hover td { background: var(--primary-bg) }
           <div class="fg"><label class="form-label" for="fr_status">סטטוס</label>
             <select class="form-control" id="fr_status"><option>פעיל</option><option>בוגר</option><option>עזב</option></select>
           </div>
-          <div class="fg"><label class="form-label" for="fr_birthDate">תאריך לידה</label><input class="form-control" id="fr_birthDate" type="date" min="1940-01-01" onchange="frBirthHint()"><div id="fr_birthHint" style="font-size:11px;color:var(--muted);min-height:14px"></div></div>
+          <div class="fg"><label class="form-label" for="fr_birthDate">תאריך לידה</label><input class="form-control" id="fr_birthDate" type="date" min="1940-01-01" onchange="frBirthHint()" oninput="frBirthHint()"><div id="fr_birthHint" style="font-size:11px;color:var(--muted);min-height:14px"></div></div>
+          <div class="fg"><label class="form-label" for="fr_birthHeb">תאריך לידה עברי</label><input class="form-control" id="fr_birthHeb" placeholder="כ״ג כסלו תשס״ח" oninput="this.dataset.auto=''" onkeydown="if(event.key==='Enter')saveFR()"><div style="font-size:11px;color:var(--muted)">מחושב מהתאריך הלועזי; אפשר לתקן ידנית</div></div>
           <div class="fg"><label class="form-label" for="fr_adultOverride">גיל (כשאין תאריך לידה)</label>
             <select class="form-control" id="fr_adultOverride"><option value="">לא ידוע</option><option value="true">בגיר (18 ומעלה)</option><option value="false">קטין</option></select>
           </div>
@@ -2120,6 +2134,21 @@ tr:hover td { background: var(--primary-bg) }
               <option value="home">טלפון בית</option>
             </select>
           </div>
+          <div class="fg"><label class="form-label" for="fr_healthFund">קופת חולים</label>
+            <select class="form-control" id="fr_healthFund"><option value="">-</option></select>
+          </div>
+          <div class="fg" style="grid-column:span 2"><label class="form-label" for="fr_prevSchool">מקום לימודים קודם</label><input class="form-control" id="fr_prevSchool" placeholder="ישיבה קטנה / תלמוד תורה" onkeydown="if(event.key==='Enter')saveFR()"></div>
+          <div class="fg"><label class="form-label" for="fr_father">שם האב <span style="font-weight:400;text-transform:none">(מכרטיס ההורה)</span></label>
+            <div class="ig"><input class="form-control" id="fr_father" readonly tabindex="-1" placeholder="אין הורה מקושר"><button type="button" class="btn-icon" id="fr_fatherOpen" style="display:none" title="פתח כרטיס תורם" aria-label="פתח כרטיס תורם" onclick="frOpenFatherCard()">↗</button></div>
+          </div>
+          <div style="grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--border);padding-top:10px;margin-top:2px">
+            <strong style="font-size:13px">כתובת</strong>
+            <button type="button" class="btn btn-outline btn-sm" onclick="frFillAddressFromParent()">↧ מלא מכתובת ההורה</button>
+          </div>
+          <div class="fg" style="grid-column:span 2"><label class="form-label" for="fr_street">רחוב</label><input class="form-control" id="fr_street" onkeydown="if(event.key==='Enter')saveFR()"></div>
+          <div class="fg"><label class="form-label" for="fr_houseNumber">מספר</label><input class="form-control" id="fr_houseNumber" onkeydown="if(event.key==='Enter')saveFR()"></div>
+          <div class="fg" style="grid-column:span 2"><label class="form-label" for="fr_city">יישוב</label><input class="form-control" id="fr_city" onkeydown="if(event.key==='Enter')saveFR()"></div>
+          <div class="fg"><label class="form-label" for="fr_neighborhood">שכונה</label><input class="form-control" id="fr_neighborhood" onkeydown="if(event.key==='Enter')saveFR()"></div>
         </div>
       </div>
       <div id="frc-parents" style="display:none"></div>
@@ -3066,7 +3095,7 @@ tr:hover td { background: var(--primary-bg) }
           <div class="fg"><label class="form-label">מיקוד</label><input class="form-control" id="f_zip" placeholder="מיקוד" inputmode="numeric" onkeydown="if(event.key==='Enter'){event.preventDefault();focusField('f_phone')}"></div>
           <div class="fg"><label class="form-label">טלפון</label><input class="form-control" id="f_phone" placeholder="02-..." oninput="checkFieldDuplicate('phone',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();focusField('f_mobile')}"></div>
           <div class="fg"><label class="form-label">סלולרי</label>
-            <div class="ig"><input class="form-control" id="f_mobile" placeholder="05X-..." oninput="checkFieldDuplicate('mobile',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();focusField('f_email')}"><button class="btn-icon wa" onclick="openWA()" title="WhatsApp">💬</button></div>
+            <div class="ig"><input class="form-control" id="f_mobile" placeholder="05X-..." oninput="checkFieldDuplicate('mobile',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();focusField('f_email')}"><button class="btn-icon wapp" onclick="openWA()" title="WhatsApp">💬</button></div>
           </div>
           <div class="fg"><label class="form-label">מייל</label>
             <div class="ig"><input class="form-control" id="f_email" placeholder="email@example.com" oninput="checkFieldDuplicate('email',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();focusField('f_prefTime')}"><button class="btn-icon em" onclick="openMail()" title="שלח מייל">✉️</button></div>
@@ -4120,13 +4149,14 @@ const _MERGE_ID_COLLECTIONS = [
   { key: 'pendingEdits',     id: x => x.id },
   { key: 'auditLog',         id: x => x.id },
 ];
+const _QUIET_COLLECTIONS = new Set(['messages', 'chats', 'auditLog']);
 const _MERGE_OBJECT_KEYS = ['settings','emailSettings','yemotSettings','nedarim','selfServiceTokens','nbhRules','neighborhoods'];
 const _MERGE_STR_LISTS = ['expenseDepts','expenseMethods','expenseStatuses'];
 
 function _merge3DB(base, local, remote) {
   base = base || {}; local = local || {}; remote = remote || {};
   const merged = {};
-  const totals = { remoteApplied: 0, conflicts: 0 };
+  const totals = { remoteApplied: 0, conflicts: 0, quiet: 0 };
   const handled = new Set();
 
   for (const cfg of _MERGE_ID_COLLECTIONS) {
@@ -4134,7 +4164,9 @@ function _merge3DB(base, local, remote) {
     const res = _merge3List(base[cfg.key], local[cfg.key], remote[cfg.key], cfg.id,
                             cfg.deep ? (cfg.deepFn || _mergeDonorDeep) : null);
     merged[cfg.key] = res.list;
-    totals.remoteApplied += res.stats.remoteApplied;
+    // chat messages / audit entries arriving are not "someone changed your data": they get their own alerts
+    if (_QUIET_COLLECTIONS.has(cfg.key)) totals.quiet += res.stats.remoteApplied;
+    else totals.remoteApplied += res.stats.remoteApplied;
     totals.conflicts += res.stats.conflicts;
   }
   // audit log: newest first, capped
@@ -4165,7 +4197,7 @@ function _merge3DB(base, local, remote) {
     if (!(k in remote)) { merged[k] = local[k]; continue; }
     merged[k] = _recEq(local[k], base[k]) ? remote[k] : local[k];
   }
-  return { merged, remoteApplied: totals.remoteApplied, conflicts: totals.conflicts };
+  return { merged, remoteApplied: totals.remoteApplied, conflicts: totals.conflicts, quiet: totals.quiet };
 }
 
 // Strip large undo snapshots — kept only locally (donorAuditLog_v1)
@@ -4189,6 +4221,8 @@ function _applyRemoteMerge(remote) {
     toast('🔄 שינויים של משתמש אחר שולבו אוטומטית');
     _requestRerender();
   }
+  // messages that arrived through the sync (e.g. the live broadcast was missed): alert + refresh the chat UI in place
+  try { _chatAfterSync(); } catch(e) {}
   return res;
 }
 
@@ -4302,7 +4336,7 @@ async function manualRefresh() {
       const res = _applyRemoteMerge(remote);
       if (_dirty) _syncToSupabase();
       renderCurrentPage();
-      toast(res.remoteApplied > 0 ? '✅ עודכנו נתונים מהשרת' : '✓ הנתונים כבר מעודכנים');
+      toast(res.remoteApplied + (res.quiet||0) > 0 ? '✅ עודכנו נתונים מהשרת' : '✓ הנתונים כבר מעודכנים');
       _showSyncStatus('ok');
     } else {
       toast('⚠️ לא ניתן לטעון מהשרת');
@@ -4330,6 +4364,7 @@ async function startPresence(user) {
   if (!user) return;
   _presenceKey = 'presence_' + (user.id || user.email.replace(/[^a-z0-9]/gi,'_'));
   await _writePresence(user);
+  try { _chatSeedSeen(); } catch(e) {}
   // Heartbeat every 20 seconds
   _presenceInterval = setInterval(() => _writePresence(user), 20000);
   // Live sync fallback: poll the cloud every 10 seconds and auto-merge
@@ -5384,7 +5419,7 @@ function sortAndRender() {
   body.innerHTML = pageRows.map(d => {
     const total = getTotal(d), maxD = getMax(d);
     const lastDon = (d.donations||[]).map(dn=>dn.date||'').filter(Boolean).sort().pop()||'';
-    const waBtn = d.mobile ? `<button class="btn-icon wa" style="width:26px;height:26px;font-size:12px" data-mobile="${escHtml(d.mobile)}" onclick="openWAfor(this.dataset.mobile);event.stopPropagation()" title="WhatsApp">💬</button>` : '';
+    const waBtn = d.mobile ? `<button class="btn-icon wapp" style="width:26px;height:26px;font-size:12px" data-mobile="${escHtml(d.mobile)}" onclick="openWAfor(this.dataset.mobile);event.stopPropagation()" title="WhatsApp">💬</button>` : '';
     const emBtn = d.email  ? `<button class="btn-icon em" style="width:26px;height:26px;font-size:12px" onclick="openSendEmailModal('${d.id}');event.stopPropagation()" title="שלח מייל">✉️</button>` : '';
     const cbHtml = can('admin') ? `<td style="width:36px;padding:4px;text-align:center" onclick="event.stopPropagation()"><input type="checkbox" class="donor-row-cb" data-id="${d.id}" ${_selDonorIds.has(d.id)?'checked':''} onchange="toggleDonorSel(this)" aria-label="בחר את ${escHtml(donorName(d))}" style="cursor:pointer;transform:scale(1.1)"></td>` : '<td></td>';
     return `<tr onclick="openDonorModal('${d.id}')">
@@ -6142,7 +6177,7 @@ function renderFuturePage() {
   body.innerHTML=rows.length===0
     ? _emptyState(9, (DB.donors||[]).some(d => (d.futureDonations||[]).length) ? { action: "document.getElementById('futureSearch')&&(document.getElementById('futureSearch').value='');renderFuturePage()", label: 'נקה חיפוש' } : null, { icon: '⭐', title: 'אין תרומות עתידיות מתוכננות', hint: 'התחייבות עתידית נרשמת מכרטיס התורם, בלשונית "עתידיות"' })
     :rows.map(({donor:d,f,fi})=>{
-        const waBtn=d.mobile?`<button class="btn-icon wa" style="width:26px;height:26px;font-size:12px" data-mobile="${escHtml(d.mobile)}" onclick="openWAfor(this.dataset.mobile);event.stopPropagation()">💬</button>`:'';
+        const waBtn=d.mobile?`<button class="btn-icon wapp" style="width:26px;height:26px;font-size:12px" data-mobile="${escHtml(d.mobile)}" onclick="openWAfor(this.dataset.mobile);event.stopPropagation()">💬</button>`:'';
         return `<tr style="cursor:pointer" onclick="openDonorAndFuture('${d.id}',${fi})">
           <td><strong>${escHtml(donorName(d))}</strong></td>
           <td style="font-size:12px;color:var(--muted)">${escHtml(d.code||'')}</td>
@@ -6748,6 +6783,7 @@ const DEFAULT_SETTINGS = {
   payMethods: ['מזומן','אשראי',"צ'ק",'העברה בנקאית','אחר'],
   relTypes: ['הורה','סבא','בן','שווער','אח','קרוב'],
   shiurim: ['א','ב','ג','ד','ה','ו','ז','ח','מ'],
+  healthFunds: ['כללית','מכבי','מאוחדת','לאומית'],
 };
 
 
@@ -6767,6 +6803,7 @@ const SETTINGS_LISTS = [
   {key:'payMethods',   label:'אמצעי תשלום',            hint:''},
   {key:'relTypes',     label:'סוגי התאמה (קרבה משפחתית)', hint:'הורה, סבא, אח…'},
   {key:'shiurim',      label:'שיעורים בישיבה',          hint:'א, ב, ג… (לתלמידים ולכללי זכאות)'},
+  {key:'healthFunds',  label:'קופות חולים',             hint:'בכרטיס התלמיד'},
 ];
 function _settingItemHtml(key, v) {
   return `<div class="setting-item" data-key="${escHtml(key)}" ondragstart="_stDragStart(event)" ondragover="_stDragOver(event)" ondragleave="this.classList.remove('drag-over')" ondrop="_stDrop(event)" ondragend="_stDragEnd(event)">
@@ -8216,6 +8253,52 @@ function _frFillShiurSelect(current) {
   sel.innerHTML = '<option value="">-</option>' + frShiurim(current).map(v => `<option value="${escHtml(v)}">${escHtml(v)}</option>`).join('');
   sel.value = current || '';
 }
+function _frFillHmoSelect(current) {
+  const sel = document.getElementById('fr_healthFund'); if (!sel) return;
+  const list = (getSettings().healthFunds || []).slice(); if (current && !list.includes(current)) list.push(current);
+  sel.innerHTML = '<option value="">-</option>' + list.map(v => `<option value="${escHtml(v)}">${escHtml(v)}</option>`).join('');
+  sel.value = current || '';
+}
+// Father = the donor linked to the student as "הורה תלמיד" (or "הורה בוגר" once he graduated).
+// Never typed on the student card: it follows the donor card, so it cannot drift.
+function frFatherDonor(frId) {
+  const ps = frParentDonors(frId);
+  const isParent = d => _donorAffilList(d).some(a => a === 'הורה תלמיד' || a === 'הורה בוגר');
+  const relType = d => ((d.relations || []).find(r => r.donorId === 'fr_' + frId) || {}).type;
+  return ps.find(d => isParent(d) && relType(d) === 'בן') || ps.find(isParent) || null;
+}
+function frFatherName(f) { const d = f && frFatherDonor(f.id); return d ? (d.firstName || '').trim() : ''; }
+function _frRenderFather() {
+  const inp = document.getElementById('fr_father'), btn = document.getElementById('fr_fatherOpen'); if (!inp) return;
+  const id = document.getElementById('fr_editId').value;
+  const d = id ? frFatherDonor(id) : null;
+  inp.value = d ? donorName(d) : '';
+  inp.placeholder = id ? 'אין הורה מקושר (לשונית "הורים ומשפחה")' : 'יוצג לאחר שמירה וקישור הורה';
+  if (btn) { btn.style.display = d ? '' : 'none'; btn.dataset.donor = d ? d.id : ''; }
+}
+function frOpenFatherCard() {
+  const id = document.getElementById('fr_fatherOpen').dataset.donor; if (!id) return;
+  closeModal('frModal'); setTimeout(() => openDonorModal(id), 100);
+}
+// "street 12, city" → pieces (best effort; the result lands in editable inputs)
+function _frParseAddress(a) {
+  a = String(a || '').trim(); if (!a) return {};
+  const parts = a.split(/\s*,\s*/);
+  const first = parts[0] || '', city = parts.length > 1 ? parts[parts.length - 1] : '';
+  const m = /^(.*?)\s+(\d+[א-ת]?(?:\/\d+)?)$/.exec(first);
+  return { street: m ? m[1] : first, houseNumber: m ? m[2] : '', city };
+}
+function frFillAddressFromParent() {
+  const id = document.getElementById('fr_editId').value;
+  const d = id ? (frFatherDonor(id) || frParentDonors(id)[0]) : null;
+  if (!d) { toastWarn('אין הורה מקושר — קשר הורה בלשונית "הורים ומשפחה"'); return; }
+  if (!(d.address || '').trim()) { toastWarn('לכרטיס ההורה אין כתובת'); return; }
+  const p = _frParseAddress(d.address);
+  const set = (k, v) => { if (v) document.getElementById(k).value = v; };
+  set('fr_street', p.street); set('fr_houseNumber', p.houseNumber);
+  set('fr_city', d.geocodedCity || p.city); set('fr_neighborhood', d.geocodedNbh || '');
+  toast('✓ הכתובת הועתקה מ' + donorName(d) + ' — בדוק ושמור');
+}
 function frAgeOn(birthDate, now) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthDate || ''); if (!m) return null;
   now = now || new Date();
@@ -8239,9 +8322,13 @@ function frIdFieldCheck() {
   hint.style.color = 'var(--success)';
   hint.textContent = (raw.replace(/\D/g, '').length < 9 ? 'יישמר כ-' + nid : '✓ תקין');
 }
+// Hebrew date in the form used on certificates: כ״ג כסלו תשס״ח (no ה׳ thousands prefix)
+function _frHebFromIso(iso) { return (toHeb(iso) || '').replace(/ה'(?=ת)/, '').replace(/"/g, '״'); }
 function frBirthHint() {
   const v = document.getElementById('fr_birthDate').value, el = document.getElementById('fr_birthHint');
   const a = frAgeOn(v); el.textContent = a == null ? '' : 'גיל ' + a;
+  const hb = document.getElementById('fr_birthHeb');
+  if (hb && v && (!hb.value || hb.dataset.auto === '1')) { hb.value = _frHebFromIso(v); hb.dataset.auto = '1'; }
 }
 let _frTab = 'details';
 function switchFRTab(t) {
@@ -8250,12 +8337,15 @@ function switchFRTab(t) {
     const el = document.getElementById('frc-' + x); if (el) el.style.display = x === t ? '' : 'none';
     document.getElementById('frt-' + x)?.classList.toggle('active', x === t);
   });
+  if (t === 'details') _frRenderFather();
   if (t === 'parents') renderFRParents();
   if (t === 'raise') renderFRRaise();
   if (t === 'history') renderFRHistory();
 }
 function _frResetForm() {
-  ['fr_firstName','fr_lastName','fr_idNumber','fr_birthDate','fr_email','fr_homePhone','fr_parentMobile','fr_studentMobile','fr_target'].forEach(id => document.getElementById(id).value = '');
+  ['fr_firstName','fr_lastName','fr_idNumber','fr_birthDate','fr_birthHeb','fr_email','fr_homePhone','fr_parentMobile','fr_studentMobile','fr_target','fr_prevSchool','fr_street','fr_houseNumber','fr_city','fr_neighborhood'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('fr_birthHeb').dataset.auto = '';
+  _frFillHmoSelect('');
   document.getElementById('fr_idKind').value = 'id';
   document.getElementById('fr_status').value = 'פעיל';
   document.getElementById('fr_adultOverride').value = '';
@@ -8285,6 +8375,15 @@ function openFRModal(id) {
     _frFillShiurSelect(f.vaad || '');
     document.getElementById('fr_status').value = frStatus(f);
     document.getElementById('fr_birthDate').value = f.birthDate||'';
+    const hbEl = document.getElementById('fr_birthHeb');
+    hbEl.value = f.birthDateHeb || (f.birthDate ? _frHebFromIso(f.birthDate) : '');
+    hbEl.dataset.auto = (!f.birthDateHeb || (f.birthDate && f.birthDateHeb === _frHebFromIso(f.birthDate))) ? '1' : '';
+    _frFillHmoSelect(f.healthFund || '');
+    document.getElementById('fr_prevSchool').value = f.prevSchool||'';
+    document.getElementById('fr_street').value = f.street||'';
+    document.getElementById('fr_houseNumber').value = f.houseNumber||'';
+    document.getElementById('fr_city').value = f.city||'';
+    document.getElementById('fr_neighborhood').value = f.neighborhood||'';
     document.getElementById('fr_adultOverride').value = f.isAdultOverride === true ? 'true' : f.isAdultOverride === false ? 'false' : '';
     document.getElementById('fr_email').value = f.email||'';
     document.getElementById('fr_scholarship').checked = !!f.hasScholarship;
@@ -8298,6 +8397,7 @@ function openFRModal(id) {
   } else {
     _frResetForm();
   }
+  _frRenderFather();
   switchFRTab('details');
   openModal('frModal');
 }
@@ -8345,6 +8445,13 @@ function _readFRForm() {
     vaad: normShiur(document.getElementById('fr_vaad').value),
     status: document.getElementById('fr_status').value,
     birthDate,
+    birthDateHeb: document.getElementById('fr_birthHeb').value.trim() || (birthDate ? _frHebFromIso(birthDate) : ''),
+    healthFund: document.getElementById('fr_healthFund').value,
+    prevSchool: document.getElementById('fr_prevSchool').value.trim(),
+    street: document.getElementById('fr_street').value.trim(),
+    houseNumber: document.getElementById('fr_houseNumber').value.trim(),
+    city: document.getElementById('fr_city').value.trim(),
+    neighborhood: document.getElementById('fr_neighborhood').value.trim(),
     isAdultOverride: ov === 'true' ? true : ov === 'false' ? false : null,
     email,
     hasScholarship: document.getElementById('fr_scholarship').checked,
@@ -8540,7 +8647,7 @@ function frLinkParent(donorId) {
   if (d.relations.some(r => r.donorId === 'fr_' + id)) { toast('כבר מקושר'); return; }
   d.relations.push({ donorId: 'fr_' + id, type });
   auditLog('create', `קישור הורה לתלמיד: ${donorName(d)} ← ${f.firstName} ${f.lastName} (${type})`, null, { frId: id, donorId: d.id, kind: 'relation', refId: 'fr_' + id });
-  renderFRParents(); toast('✓ קושר');
+  renderFRParents(); _frRenderFather(); toast('✓ קושר');
 }
 function frUnlinkParent(donorId) {
   if (!needRole('edit', 'לערוך נתונים')) return;
@@ -8549,7 +8656,7 @@ function frUnlinkParent(donorId) {
   if (!confirm('להסיר את הקישור בין ' + donorName(d) + ' לתלמיד?')) return;
   d.relations = (d.relations || []).filter(r => r.donorId !== 'fr_' + id);
   auditLog('delete', `הסרת קישור הורה: ${donorName(d)} ← ${f.firstName} ${f.lastName}`, null, { frId: id, donorId: d.id, kind: 'relation' });
-  renderFRParents();
+  renderFRParents(); _frRenderFather();
 }
 function frAddParentAffil(donorId) {
   if (!needRole('edit', 'לערוך נתונים')) return;
@@ -8558,7 +8665,7 @@ function frAddParentAffil(donorId) {
   const a = frIsActive(f) ? 'הורה תלמיד' : 'הורה בוגר';
   _frSetAffil(d, l => { l.push(a); return l; });
   auditLog('edit', `שיוך "${a}" ל-${donorName(d)}`, null, { frId: id, donorId: d.id, kind: 'donor' });
-  renderFRParents();
+  renderFRParents(); _frRenderFather();
 }
 
 // ── Raising tab ──
@@ -8644,6 +8751,13 @@ const FR_IMP_FIELDS = [
   {key:'vaad', label:'שיעור'},
   {key:'status', label:'סטטוס (פעיל / בוגר / עזב)'},
   {key:'birthDate', label:'תאריך לידה'},
+  {key:'birthDateHeb', label:'תאריך לידה עברי'},
+  {key:'healthFund', label:'קופת חולים'},
+  {key:'prevSchool', label:'מקום לימודים קודם'},
+  {key:'street', label:'רחוב'},
+  {key:'houseNumber', label:'מספר בית'},
+  {key:'city', label:'יישוב'},
+  {key:'neighborhood', label:'שכונה'},
   {key:'email', label:'מייל'},
   {key:'hasScholarship', label:'מלגה (כן / לא)'},
   {key:'homePhone', label:'טלפון בית'},
@@ -8662,7 +8776,14 @@ const FR_IMP_AUTO = (() => {
     idKind:['סוגמסמך','סוגזיהוי','סוגתז'],
     vaad:['שיעור','וועד','כיתה','shiur'],
     status:['סטטוס','מצב','status'],
-    birthDate:['תאריךלידה','תלידה','לידה','birth','birthdate','dob','תאריךהלידה'],
+    birthDate:['תאריךלידה','תלידה','לידה','birth','birthdate','dob','תאריךהלידה','תאריךלידהלועזי'],
+    birthDateHeb:['תאריךלידהעברי','לידהעברי','תאריךעברי','תאריךהלידהעברי'],
+    healthFund:['קופתחולים','קופה','קופח'],
+    prevSchool:['מקוםלימודיםקודם','מוסדקודם','ישיבהקודמת','מוסדלימודיםקודם','לימודיםקודמים'],
+    street:['רחוב','כתובתרחוב'],
+    houseNumber:['מספרבית','מסבית','מספרהבית','בית'],
+    city:['יישוב','ישוב','עיר','יישובמגורים'],
+    neighborhood:['שכונה'],
     email:['מייל','אימייל','דואל','email','emailaddress','כתובתמייל','כתובתדואל'],
     hasScholarship:['מלגה','מקבלמלגה','מלגאי','scholarship'],
     homePhone:['טלפוןבית','טלפון','phone','טלבית'],
@@ -8790,6 +8911,7 @@ function frImpDoImport() {
       ...(obj.homePhone ? { homePhone: obj.homePhone } : {}),
       ...(obj.parentMobile ? { parentMobile: obj.parentMobile } : {}),
       ...(obj.studentMobile ? { studentMobile: obj.studentMobile } : {}),
+      ...['birthDateHeb','healthFund','prevSchool','street','houseNumber','city','neighborhood'].reduce((o, k) => (obj[k] ? (o[k] = obj[k], o) : o), {}),
     };
     const tgt = parseImportAmount(obj.target);
     if (target) {                       // update: only non-empty cells overwrite, nothing is ever blanked
@@ -8810,9 +8932,11 @@ function frImpDoImport() {
       code, firstName: '', lastName: '', idNumber: '', idKind: 'id', vaad: '',
       status: 'פעיל', birthDate: '', email: '', hasScholarship: false, isAdultOverride: null,
       homePhone: '', parentMobile: '', studentMobile: '',
+      birthDateHeb: '', healthFund: '', prevSchool: '', street: '', houseNumber: '', city: '', neighborhood: '',
       availPhone: 'parentMobile', target: tgt, campaignTargets: {},
       ...fields,
     };
+    if (!rec.birthDateHeb && rec.birthDate) rec.birthDateHeb = _frHebFromIso(rec.birthDate);
     DB.fundraisers.push(rec); index(rec);
     added++;
   });
@@ -10101,6 +10225,7 @@ function renderChatPage() {
   if (av) { av.style.background = _colorFor(_me()); av.textContent = _initials(currentUser.displayName || _me()); }
   const rb = document.getElementById('waReceiptsBtn');
   if (rb) { rb.style.display = can('admin') ? '' : 'none'; rb.textContent = _receiptsOn(_me()) ? '👁 הסתר את אישורי הקריאה שלי' : '👁 אישורי הקריאה שלי מוסתרים (לחץ להצגה)'; }
+  _updateChatMuteBtn();
   renderChatList();
   if (_chatOpenId && _chatById(_chatOpenId) && (_chatById(_chatOpenId).members||[]).includes(_me())) {
     document.getElementById('waApp').classList.add('chat-open');
@@ -10374,10 +10499,110 @@ function _chatOnRemoteMsg(p) {
   if (viewing) { renderChatMessages(false); _chatMarkRead(m.chatId); _renderTyping(); }
   if (window._currentPage === 'messages') renderChatList();
   updateUnreadBadge();
-  if (!ex && m.from !== _me() && !(viewing && document.visibilityState === 'visible')) {
-    const who = _displayOf(m.from) + (c.type === 'group' ? ' · ' + _chatName(c) : '');
-    toast('💬 ' + who + ': ' + String(m.text||'').slice(0, 60));
-    try { if ('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification(who, { body: String(m.text||'').slice(0, 120) }); } catch(e) {}
+  _chatNotifyNew();
+}
+// ════════════════════════════════════════════════════
+// INCOMING-MESSAGE ALERTS — chime (can be muted) + in-app push card
+// ════════════════════════════════════════════════════
+const CHAT_MUTE_KEY = 'chatSoundMuted_v1';
+function chatSoundMuted() { try { return localStorage.getItem(CHAT_MUTE_KEY) === '1'; } catch(e) { return false; } }
+function _updateChatMuteBtn() {
+  const b = document.getElementById('waMuteBtn'); if (!b) return;
+  const m = chatSoundMuted();
+  b.textContent = m ? '🔕' : '🔔';
+  b.title = m ? 'הצליל מושתק — לחץ להפעלה' : 'השתקת צליל הודעות';
+  b.setAttribute('aria-pressed', m ? 'true' : 'false');
+}
+function toggleChatMute() {
+  const m = !chatSoundMuted();
+  try { localStorage.setItem(CHAT_MUTE_KEY, m ? '1' : '0'); } catch(e) {}
+  _updateChatMuteBtn();
+  toast(m ? '🔕 צליל ההודעות הושתק (התראה חזותית תמשיך להופיע)' : '🔔 צליל ההודעות הופעל');
+  if (!m) playChatChime();
+}
+// Browsers only allow audio after a user gesture: unlock the context on the first one.
+let _chatAudioCtx = null;
+function _chatAudioUnlock() {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    _chatAudioCtx = _chatAudioCtx || new AC();
+    if (_chatAudioCtx.state === 'suspended') _chatAudioCtx.resume();
+  } catch(e) {}
+}
+['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, _chatAudioUnlock, { once: true, capture: true }));
+function playChatChime() {
+  if (chatSoundMuted()) return;
+  try {
+    _chatAudioUnlock(); const ctx = _chatAudioCtx; if (!ctx) return;
+    const t0 = ctx.currentTime;
+    [[880, 0], [1175, 0.14]].forEach(([f, d]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t0 + d);
+      g.gain.exponentialRampToValueAtTime(0.2, t0 + d + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.4);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t0 + d); o.stop(t0 + d + 0.45);
+    });
+  } catch(e) {}
+}
+// Which message ids this client has already alerted about (or had at login), so the live
+// broadcast and the DB sync — which both deliver the same message — alert exactly once.
+let _chatSeen = null;
+function _chatSeedSeen() { initMessaging(); _chatSeen = new Set((DB.messages||[]).map(m => m.id)); }
+function _chatNotifyNew() {
+  if (!currentUser) return;
+  if (!_chatSeen) { _chatSeedSeen(); return; }
+  const me = _me(), fresh = [];
+  (DB.messages||[]).forEach(m => {
+    if (_chatSeen.has(m.id)) return;
+    _chatSeen.add(m.id);
+    if (m.from === me || m.deleted || _isReadByMe(m)) return;
+    const c = _chatById(m.chatId); if (!c || !(c.members||[]).includes(me)) return;
+    const viewing = window._currentPage === 'messages' && _chatOpenId === m.chatId && document.visibilityState === 'visible';
+    if (viewing) return;
+    fresh.push({ m, c });
+  });
+  if (!fresh.length) return;
+  playChatChime();
+  fresh.slice(-3).forEach(({ m, c }) => showChatPush(m, c));
+}
+function showChatPush(m, c) {
+  const who = _displayOf(m.from), where = c.type === 'group' ? _chatName(c) : '';
+  const text = String(m.text || '');
+  let host = document.getElementById('chatPushHost');
+  if (!host) { host = document.createElement('div'); host.id = 'chatPushHost'; host.setAttribute('aria-live', 'polite'); document.body.appendChild(host); }
+  const el = document.createElement('div');
+  el.className = 'chat-push'; el.setAttribute('role', 'alert'); el.dataset.chat = c.id;
+  el.innerHTML = `<span class="cp-av" style="background:${_colorFor(m.from)}">${escHtml(_initials(who))}</span>
+    <div class="cp-main"><div class="cp-title">${escHtml(who)}${where ? ' · ' + escHtml(where) : ''}</div><div class="cp-body">${escHtml(text.slice(0, 220))}</div>
+    <div class="cp-foot"><button type="button" data-act="mute">${chatSoundMuted() ? '🔕 מושתק' : '🔕 השתק צליל'}</button></div></div>
+    <button type="button" class="cp-x" data-act="close" aria-label="סגור">✕</button>`;
+  const dismiss = () => { clearTimeout(el._t); el.remove(); };
+  el.addEventListener('click', ev => {
+    const act = ev.target.closest('[data-act]')?.dataset.act;
+    if (act === 'close') { dismiss(); return; }
+    if (act === 'mute') { if (!chatSoundMuted()) toggleChatMute(); dismiss(); return; }
+    dismiss(); openChatFromPush(c.id);
+  });
+  host.appendChild(el);
+  while (host.children.length > 3) host.firstElementChild.remove();
+  el._t = setTimeout(dismiss, 9000);
+  try { if ('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification(who + (where ? ' · ' + where : ''), { body: text.slice(0, 120) }); } catch(e) {}
+}
+function openChatFromPush(cid) {
+  if (window._currentPage !== 'messages') showPage('messages');
+  setTimeout(() => { try { openChat(cid); } catch(e) {} }, 60);
+}
+// After a DB sync brought new/changed messages: alert, and refresh the chat UI without a full page re-render.
+function _chatAfterSync() {
+  if (!currentUser) return;
+  initMessaging();
+  _chatNotifyNew();
+  updateUnreadBadge();
+  if (window._currentPage === 'messages') {
+    renderChatList();
+    if (_chatOpenId && _chatById(_chatOpenId)) { renderChatMessages(false); _chatMarkRead(_chatOpenId); }
   }
 }
 function _chatOnRead(p) {
@@ -13493,8 +13718,8 @@ function quickExcelExport(context) {
       parseFloat(r.amount||0), r.method||'', r._campName||'', r._frLabel||'', r.notes||''
     ]));
   } else if(context==='fundraisers'){
-    data=[['קוד','שם פרטי','שם משפחה','ת"ז / דרכון','סוג מסמך','שיעור','סטטוס','תאריך לידה','מייל','מלגה','טלפון בית','נייד הורה','נייד תלמיד','יעד (₪)']];
-    (DB.fundraisers||[]).forEach(fr=>data.push([fr.code||'',fr.firstName||'',fr.lastName||'',fr.idNumber||'',fr.idKind==='passport'?'דרכון':'ת"ז',fr.vaad||'',frStatus(fr),fr.birthDate||'',fr.email||'',fr.hasScholarship?'כן':'',fr.homePhone||'',fr.parentMobile||fr.mobile||'',fr.studentMobile||'',fr.target||'']));
+    data=[['קוד','שם פרטי','שם משפחה','ת"ז / דרכון','סוג מסמך','שיעור','סטטוס','תאריך לידה','תאריך לידה עברי','שם האב','מייל','מלגה','קופת חולים','מקום לימודים קודם','רחוב','מספר','יישוב','שכונה','טלפון בית','נייד הורה','נייד תלמיד','יעד (₪)']];
+    (DB.fundraisers||[]).forEach(fr=>data.push([fr.code||'',fr.firstName||'',fr.lastName||'',fr.idNumber||'',fr.idKind==='passport'?'דרכון':'ת"ז',fr.vaad||'',frStatus(fr),fr.birthDate||'',fr.birthDateHeb||'',frFatherName(fr),fr.email||'',fr.hasScholarship?'כן':'',fr.healthFund||'',fr.prevSchool||'',fr.street||'',fr.houseNumber||'',fr.city||'',fr.neighborhood||'',fr.homePhone||'',fr.parentMobile||fr.mobile||'',fr.studentMobile||'',fr.target||'']));
   }
   if(!data.length||data.length<2){toastWarn('אין נתונים לייצוא'); return;}
   if(typeof XLSX==='undefined'){toastWarn('ספריית Excel לא טעונה'); return;}

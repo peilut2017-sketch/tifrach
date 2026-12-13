@@ -8,7 +8,8 @@ supabase/
 ├── migrations/
 │   ├── 0001_init.sql               טבלת app_state + RLS + טריגר + seed
 │   ├── 0002_edge_atomic_writes.sql פונקציות SQL אטומיות ל-Edge Functions
-│   └── 0003_delete_hardening.sql   מחיקה מותרת רק לשורות נוכחות (לא לשורת main)
+│   ├── 0003_delete_hardening.sql   מחיקה מותרת רק לשורות נוכחות (לא לשורת main)
+│   └── 0004_student_certificates.sql  אישורי תלמיד: סוגים, בקשות, הגדרות, הקלטות, יומן, טבלת-צל לתלמידים (+ RLS)
 └── functions/
     ├── self-service/index.ts       פורטל עדכון עצמי לתורם (מאובטח בטוקן)
     └── yemot-ivr/index.ts          Webhook לתרומות טלפוניות (אופציונלי)
@@ -37,7 +38,11 @@ supabase link --project-ref <YOUR_PROJECT_REF>
 ```bash
 supabase db push
 ```
-**לחלופין ידני** (בלי CLI): Dashboard → SQL Editor → New query → הדבק את תוכן `migrations/0001_init.sql` → Run, ואז את `migrations/0002_edge_atomic_writes.sql` → Run, ואז את `migrations/0003_delete_hardening.sql` → Run.
+**לחלופין ידני** (בלי CLI): Dashboard → SQL Editor → New query → הדבק את תוכן `migrations/0001_init.sql` → Run, ואז את `migrations/0002_edge_atomic_writes.sql` → Run, ואז את `migrations/0003_delete_hardening.sql` → Run, ואז את `migrations/0004_student_certificates.sql` → Run.
+
+> **מיגרציה 0004 (אישורי תלמיד):** מוסיפה טבלאות בלבד, בלי לשנות או למחוק נתונים קיימים, וניתנת להרצה חוזרת. היא יוצרת `students_index` (עותק קריאה-בלבד של התלמידים, מתעדכן אוטומטית בכל שמירה, וכשל בו אינו מפיל שמירה), `certificate_types`, `cert_settings`, `certificate_requests`, `ivr_sessions`, `ivr_prompts`, `cert_audit_log`, ושתי קטגוריות Storage פרטיות (`certificates`, `letterhead`). ההרשאות נקראות מרשימת המשתמשים של האפליקציה לפי מייל: מנהל ראשי / מנהל = כתיבה, עורך ("מזכירות") = קריאה, מבקר = אין גישה. הרצה מקומית של המיגרציות והבדיקות: `bash qa/test-sql.sh`.
+>
+> סוגי האישורים נזרעים עם ברירות המחדל מהמסמך, והלא-מוכרעים ("תלמיד כללי", "ארנונה לשיעור א") מושבתים עד להחלטה. את כל הערכים אפשר לשנות בממשק הניהול (שלב 3).
 
 > **מיגרציה 0003 (3.9.26):** עד עכשיו כל משתמש מחובר יכול היה למחוק את שורת `main` (כל בסיס הנתונים) בקריאת API אחת. אחרי המיגרציה מותר למחוק רק שורות נוכחות. מומלץ להריץ, אין תלות בקוד.
 
