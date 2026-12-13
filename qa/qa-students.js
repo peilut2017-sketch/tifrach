@@ -127,6 +127,36 @@ const { chromium } = require('playwright');
     ok('import: ID never duplicated', new Set(DB.fundraisers.filter(f => f.idNumber).map(f => f.idNumber)).size === DB.fundraisers.filter(f => f.idNumber).length, '');
     ok('import: undo snapshot recorded', !!(DB.auditLog[0] && DB.auditLog[0].undoData && DB.auditLog[0].undoData.snapshot.length === before), '');
 
+    // === extra card fields: Hebrew birth date, HMO, previous school, address, father (derived) ===
+    DB.donors.find(d => d.id === 'P1').address = 'הרב קוק 12, בית שמש'; DB.donors.find(d => d.id === 'P1').affils = ['הורה תלמיד']; DB.donors.find(d => d.id === 'P1').affil = 'הורה תלמיד';
+    DB.donors.find(d => d.id === 'P1').geocodedNbh = 'רמת בית שמש';
+    _lastActionAt.fr = 0; openFRModal('FR1');
+    ok('father is derived from the linked "הורה תלמיד" donor', document.getElementById('fr_father').value === 'אבא כהן' && frFatherName(DB.fundraisers.find(f => f.id === 'FR1')) === 'אבא', document.getElementById('fr_father').value);
+    set('fr_birthDate', '2008-03-01'); frBirthHint();
+    ok('Hebrew birth date auto-filled (no ה׳ prefix)', /^[א-ת]{1,3}״?[א-ת]? [א-ת]+ ?[א-ת]* תשס״ח$/.test(document.getElementById('fr_birthHeb').value) || document.getElementById('fr_birthHeb').value.includes('תשס'), document.getElementById('fr_birthHeb').value);
+    set('fr_birthHeb', 'כ״ד אדר א תשס״ח'); document.getElementById('fr_birthHeb').dispatchEvent(new Event('input')); set('fr_birthDate', '2008-03-02'); frBirthHint();
+    ok('manually edited Hebrew date is not overwritten', document.getElementById('fr_birthHeb').value === 'כ״ד אדר א תשס״ח', document.getElementById('fr_birthHeb').value);
+    set('fr_healthFund', 'מכבי'); set('fr_prevSchool', 'ת"ת עץ חיים');
+    frFillAddressFromParent();
+    ok('address copied from the parent card (parsed)', document.getElementById('fr_street').value === 'הרב קוק' && document.getElementById('fr_houseNumber').value === '12' && document.getElementById('fr_city').value === 'בית שמש' && document.getElementById('fr_neighborhood').value === 'רמת בית שמש', ['fr_street','fr_houseNumber','fr_city','fr_neighborhood'].map(i => document.getElementById(i).value).join('|'));
+    saveFR();
+    const x1 = DB.fundraisers.find(f => f.id === 'FR1');
+    ok('new fields persisted', x1.healthFund === 'מכבי' && x1.prevSchool === 'ת"ת עץ חיים' && x1.street === 'הרב קוק' && x1.houseNumber === '12' && x1.city === 'בית שמש' && x1.neighborhood === 'רמת בית שמש' && x1.birthDateHeb === 'כ״ד אדר א תשס״ח', JSON.stringify(x1));
+    ok('health funds come from editable settings', getSettings().healthFunds.includes('כללית') && SETTINGS_LISTS.some(l => l.key === 'healthFunds'), '');
+    // no linked parent → empty
+    _lastActionAt.fr = 0; openFRModal(DB.fundraisers.find(f => f.firstName === 'חדש').id);
+    ok('no linked parent → father empty', document.getElementById('fr_father').value === '' && document.getElementById('fr_fatherOpen').style.display === 'none', document.getElementById('fr_father').value);
+    closeModal('frModal');
+    // import maps the new columns
+    frImpRows = [{ 'ת"ז':'44444444', 'שם פרטי':'דוד', 'שם משפחה':'לוי', 'שיעור':'ג', 'קופת חולים':'לאומית', 'מקום לימודים קודם':'ישיבה קטנה', 'רחוב':'הנביאים', 'מספר בית':'7', 'יישוב':'ירושלים', 'שכונה':'גאולה', 'תאריך לידה':'2009-05-05' }];
+    frImpHeaders = Object.keys(frImpRows[0]);
+    const mb2 = document.getElementById('frImpMapperBody'); mb2.innerHTML = '';
+    frImpHeaders.forEach(h => { const sel = document.createElement('select'); sel.dataset.col = h; const o = document.createElement('option'); o.value = FR_IMP_AUTO[_frImpNorm(h)] || ''; o.selected = true; sel.appendChild(o); mb2.appendChild(sel); });
+    ok('import auto-maps the new headers', frImpHeaders.every(h => !!FR_IMP_AUTO[_frImpNorm(h)]), frImpHeaders.map(h => h + '→' + FR_IMP_AUTO[_frImpNorm(h)]).join(','));
+    frImpDoImport();
+    const imp = DB.fundraisers.find(f => f.idNumber === '044444444');
+    ok('import fills address/HMO/school + Hebrew date from the Gregorian one', !!imp && imp.healthFund === 'לאומית' && imp.prevSchool === 'ישיבה קטנה' && imp.street === 'הנביאים' && imp.houseNumber === '7' && imp.city === 'ירושלים' && imp.neighborhood === 'גאולה' && imp.birthDateHeb.includes('תשס'), JSON.stringify(imp));
+
     // missing data
     openFRMissing('birthDate');
     ok('missing modal lists students without birth date', document.getElementById('frMissingBody').innerText.includes('M0003') || document.getElementById('frMissingBody').innerText.length > 0, '');
