@@ -18,6 +18,7 @@ for fn in self-service yemot-ivr admin-users; do
 done
 if [ "$stale" = 1 ]; then bash build-edge.sh; fi
 run test-edge.js
+run test-cert-engine.mjs
 # SQL migrations + RLS on a throw-away local Postgres (skips when none is installed)
 if bash test-sql.sh 2>&1 | grep -E '^(PASS|FAIL|ERROR|ALL|SKIP)' | grep -qE 'FAIL|ERROR'; then echo "   ✗ test-sql.sh"; fail=1; else echo "   ✓ test-sql.sh"; fi
 exit $fail

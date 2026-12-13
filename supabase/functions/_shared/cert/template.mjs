@@ -1,0 +1,75 @@
+// Certificate wording = a text template with {{variables}}. Pure functions; used by the PDF worker and the live preview.
+import { schoolYear, formatHebrewDate, hebrewDateFromIso } from './calendar.mjs';
+import { normStudentId } from './eligibility.mjs';
+
+export const TEMPLATE_VARS = [
+  'שם', 'שם_פרטי', 'שם_משפחה', 'תז', 'תווית_מסמך', 'מסמך', 'שיעור', 'תאריך',
+  'שנה_עברית', 'שנה_לועזית', 'שנה_קודמת', 'שנתיים_אחורה', 'שנת_תחילת',
+  'שם_האב', 'תאריך_לידה_עברי', 'כתובת', 'קופת_חולים', 'מקום_לימודים_קודם',
+];
+
+/** "ת.ז." / "דרכון" — by what the request was made with (idLabel), falling back to the stored kind. */
+export function idLabelText(kind) { return kind === 'passport' ? 'דרכון' : 'ת.ז.'; }
+
+/** The id number as it must print: ת"ז padded to 9 digits, passport as stored. */
+export function idNumberText(number, kind) { return normStudentId(number, kind === 'passport' ? 'passport' : 'id'); }
+
+export function addressText(s) {
+  const line1 = [s.street, s.houseNumber].filter(Boolean).join(' ');
+  return [line1, s.neighborhood, s.city].filter(Boolean).join(', ');
+}
+
+/**
+ * Builds the variable map. `idLabel` ('id'|'passport') is what the caller chose on the phone / in the form;
+ * it decides the label, and the number is formatted accordingly.
+ * Returns { vars, missing } — `missing` lists variables that came out empty (so a screen can warn before printing).
+ */
+export function buildVars(student, settings = {}, now = new Date(), opts = {}) {
+  const kind = opts.idLabel || student.idKind || 'id';
+  const sy = schoolYear(now, settings.schoolYearOverride);
+  const num = idNumberText(student.idNumber, kind);
+  const label = idLabelText(kind);
+  const vars = {
+    'שם': [student.lastName, student.firstName].filter(Boolean).join(' '),
+    'שם_פרטי': student.firstName || '',
+    'שם_משפחה': student.lastName || '',
+    'תז': num,
+    'תווית_מסמך': label,
+    'מסמך': num ? `${label} ${num}` : '',
+    'שיעור': student.shiur || '',
+    'תאריך': formatHebrewDate(now),
+    'שנה_עברית': sy.label,
+    'שנה_לועזית': String(sy.gregEnd),
+    'שנה_קודמת': sy.prevLabel,
+    'שנתיים_אחורה': sy.twoBackLabel,
+    'שנת_תחילת': String(sy.gregStart),
+    'שם_האב': opts.fatherName || '',
+    'תאריך_לידה_עברי': student.birthDateHeb || hebrewDateFromIso(student.birthDate),
+    'כתובת': addressText(student),
+    'קופת_חולים': student.healthFund || '',
+    'מקום_לימודים_קודם': student.previousSchool || '',
+  };
+  return { vars, missing: Object.keys(vars).filter((k) => vars[k] === '') };
+}
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/** Variable names used by a template (for the editor's validation). */
+export function usedVars(tpl) {
+  const out = new Set();
+  String(tpl || '').replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_, k) => { out.add(k); return ''; });
+  return [...out];
+}
+
+/**
+ * Fills {{name}} placeholders. Values are HTML-escaped when `html` is true (default) so a name can never inject markup.
+ * Unknown names are left visible as-is (never silently dropped) and returned in `unknown`.
+ */
+export function renderTemplate(tpl, vars, { html = true } = {}) {
+  const unknown = [];
+  const text = String(tpl || '').replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (whole, k) => {
+    if (!Object.prototype.hasOwnProperty.call(vars, k)) { unknown.push(k); return whole; }
+    return html ? esc(vars[k]) : String(vars[k]);
+  });
+  return { text, unknown };
+}
