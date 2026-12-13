@@ -26,6 +26,9 @@ export function fakeDb(seed = {}) {
         }); out = rows;
       } else if (st.op === 'update') {
         T.filter(pass).forEach((r) => { Object.assign(r, st.payload); if (!('updated_at' in st.payload)) r.updated_at = new Date().toISOString(); out.push(r); });
+      } else if (st.op === 'upsert') {
+        const pk = name === 'ivr_sessions' ? 'call_id' : 'id'; const p = st.payload; const ex = T.find((r) => r[pk] === p[pk]);
+        if (ex) Object.assign(ex, p); else T.push({ ...p }); out = [ex || p];
       } else if (st.op === 'delete') { out = T.filter(pass); out.forEach((r) => T.splice(T.indexOf(r), 1)); }
       else out = T.filter(pass);
       if (st.order) out = [...out].sort((a, b) => (st.order.asc ? 1 : -1) * cmp(a[st.order.k], b[st.order.k]));
@@ -39,6 +42,7 @@ export function fakeDb(seed = {}) {
       select() { if (st.op !== 'select') st.returning = true; return b; },
       insert(p) { st.op = 'insert'; st.payload = p; return b; },
       update(p) { st.op = 'update'; st.payload = p; return b; },
+      upsert(p) { st.op = 'upsert'; st.payload = p; return b; },
       delete() { st.op = 'delete'; return b; },
       eq(k, v) { st.filters.push(['eq', k, v]); return b; },
       in(k, v) { st.filters.push(['in', k, v]); return b; },

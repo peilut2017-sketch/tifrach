@@ -53,7 +53,7 @@ supabase db push
 -- Dashboard → Database → Extensions: להפעיל pg_cron ו-pg_net.  Vault: secret בשם service_role_key.
 select cron.schedule('certificates-queue', '* * * * *', $$
   select net.http_post(
-    url     := 'https://<PROJECT_REF>.supabase.co/functions/v1/certificates',
+    url     := 'https://bicnpmhwqzklmjbynbgf.supabase.co/functions/v1/certificates',
     headers := jsonb_build_object('Content-Type','application/json',
                'Authorization','Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'service_role_key')),
     body    := '{"action":"process"}'::jsonb) $$);

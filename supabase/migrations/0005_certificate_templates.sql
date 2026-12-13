@@ -12,10 +12,16 @@ alter table public.cert_settings
   add column if not exists letterhead_top      int  not null default 170 check (letterhead_top    between 0 and 500),  -- pt from the top edge to the first line
   add column if not exists letterhead_bottom   int  not null default 110 check (letterhead_bottom between 0 and 400),  -- pt kept free at the bottom (printed footer)
   add column if not exists body_align          text not null default 'center' check (body_align in ('center', 'right')),
-  add column if not exists email_subject       text not null default '{{שם_אישור}} – {{שם_המוסד}}',
-  add column if not exists email_body_student  text not null default E'שלום {{שם_פרטי}} {{שם_משפחה}},\n\nבהמשך לבקשתך, {{שם_אישור}} מצורף למייל זה.',
-  add column if not exists email_body_other    text not null default E'שלום,\n\nמצורף {{שם_אישור}} עבור התלמיד {{שם}}.',
-  add column if not exists email_signature     text not null default E'בברכה,\nהמשרד';
+  -- e-mail wording (variables: the certificate ones + {{הערה_אין_מייל}} for the office wording)
+  add column if not exists email_subject       text not null default '{{שם_אישור}} - {{שם}}',
+  add column if not exists email_body_student  text not null default E'שלום {{שם_פרטי}} {{שם_משפחה}},\n\nבהמשך לבקשתך אישור התלמיד מצורף למייל זה.',
+  add column if not exists email_body_other    text not null default E'שלום,\n\nבהמשך לבקשת התלמיד {{שם}} ({{מסמך}}) אישור התלמיד מצורף למייל זה.\n{{הערה_אין_מייל}}',
+  add column if not exists email_note_no_student_email text not null default 'ובנוסף לתלמיד אין כתובת מייל רשומה, ולכן יש להעביר אליו את האישור.',
+  add column if not exists email_signature     text not null default E'בברכה,\nהמזכירות';
+
+-- phone line: the keypad session remembers the caller's number (rate limiting) and how many steps the call took
+alter table public.ivr_sessions add column if not exists phone text;
+create index if not exists ivr_sessions_phone_idx on public.ivr_sessions (phone, updated_at);
 
 -- ── wording: based on the office's printed certificates (only where no wording exists yet) ──
 -- Line prefixes: "# " = centred, bold, underlined heading · "_ " = underlined line · blank line = gap.
