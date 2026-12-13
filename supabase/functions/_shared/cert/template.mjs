@@ -6,6 +6,7 @@ export const TEMPLATE_VARS = [
   'שם', 'שם_פרטי', 'שם_משפחה', 'תז', 'תווית_מסמך', 'מסמך', 'שיעור', 'תאריך',
   'שנה_עברית', 'שנה_לועזית', 'שנה_קודמת', 'שנתיים_אחורה', 'שנת_תחילת',
   'שם_האב', 'תאריך_לידה_עברי', 'כתובת', 'קופת_חולים', 'מקום_לימודים_קודם',
+  'שם_המוסד', 'טקסט_מלגה', 'שם_אישור',
 ];
 
 /** "ת.ז." / "דרכון" — by what the request was made with (idLabel), falling back to the stored kind. */
@@ -48,8 +49,14 @@ export function buildVars(student, settings = {}, now = new Date(), opts = {}) {
     'כתובת': addressText(student),
     'קופת_חולים': student.healthFund || '',
     'מקום_לימודים_קודם': student.previousSchool || '',
+    'שם_המוסד': settings.orgName || '',
+    // the scholarship sentence is printed only for types that allow it AND for students who have one
+    'טקסט_מלגה': opts.usesScholarshipText && student.hasScholarship ? (settings.scholarshipText || '') : '',
+    'שם_אישור': opts.certName || '',
   };
-  return { vars, missing: Object.keys(vars).filter((k) => vars[k] === '') };
+  // optional-by-nature variables are not "missing data"
+  const optional = new Set(['טקסט_מלגה', 'שם_אישור']);
+  return { vars, missing: Object.keys(vars).filter((k) => vars[k] === '' && !optional.has(k)) };
 }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -73,3 +80,6 @@ export function renderTemplate(tpl, vars, { html = true } = {}) {
   });
   return { text, unknown };
 }
+
+/** Collapses the blank gaps left by empty variables and trims the ends. */
+export function tidyText(t) { return String(t || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim(); }
