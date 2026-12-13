@@ -1382,6 +1382,13 @@ tr:hover td { background: var(--primary-bg) }
       <option>א</option><option>ב</option><option>ג</option><option>ד</option>
       <option>ה</option><option>ו</option><option>ז</option><option>מ</option>
     </select>
+    <select class="filter-select" id="frStatus" aria-label="סטטוס תלמיד" onchange="renderFRList()">
+      <option value="active">פעילים</option>
+      <option value="">כל הסטטוסים</option>
+      <option value="בוגר">בוגרים</option>
+      <option value="עזב">עזבו</option>
+    </select>
+    <button class="btn btn-outline btn-sm" id="frMissingBtn" onclick="openFRMissing()">⚠️ נתונים חסרים</button>
     <select class="filter-select" id="frSortSel" aria-label="מיון לפי" onchange="renderFRList()">
       <option value="name">מיון: שם</option>
       <option value="code">מיון: קוד</option>
@@ -1400,10 +1407,10 @@ tr:hover td { background: var(--primary-bg) }
         <thead><tr>
           <th style="width:36px;padding:6px"><input type="checkbox" id="selectAllFR" onclick="toggleSelectAllFR(this)" title="בחר הכל"></th>
           <th onclick="sortFRL('code')" style="cursor:pointer"><span class="sort-icon">⇅</span>קוד</th>
-          <th onclick="sortFRL('name')" style="cursor:pointer"><span class="sort-icon">⇅</span>שם פרטי</th>
-          <th>שם משפחה</th>
-          <th>ת"ז</th>
-          <th onclick="sortFRL('vaad')" style="cursor:pointer"><span class="sort-icon">⇅</span>שיעור/וועד</th>
+          <th onclick="sortFRL('name')" style="cursor:pointer"><span class="sort-icon">⇅</span>שם</th>
+          <th>ת"ז / דרכון</th>
+          <th onclick="sortFRL('vaad')" style="cursor:pointer"><span class="sort-icon">⇅</span>שיעור</th>
+          <th>סטטוס</th>
           <th>טלפון בית</th>
           <th>פלאפון הורה</th>
           <th>פלאפון תלמיד</th>
@@ -2073,34 +2080,56 @@ tr:hover td { background: var(--primary-bg) }
 
 <!-- FUNDRAISER MODAL -->
 <div class="modal-overlay" id="frModal">
-  <div class="modal" style="width:600px">
+  <div class="modal" style="width:760px;max-width:96vw">
     <div class="modal-header"><h3 id="frModalTitle">הוספת מתרים</h3><button class="modal-close" onclick="closeModal('frModal')">✕</button></div>
+    <div class="donor-tabs-bar">
+      <div class="tab active" id="frt-details" onclick="switchFRTab('details')">🎓 פרטי תלמיד</div>
+      <div class="tab" id="frt-parents" onclick="switchFRTab('parents')">👪 הורים ומשפחה</div>
+      <div class="tab" id="frt-raise" onclick="switchFRTab('raise')">💰 גיוס</div>
+      <div class="tab" id="frt-history" onclick="switchFRTab('history')">📋 היסטוריה</div>
+    </div>
     <div class="modal-body">
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
-        <div class="fg"><label class="form-label">קוד מתרים</label><input class="form-control" id="fr_code" readonly></div>
-        <div class="fg"><label class="form-label">שם פרטי <span class="required">*</span></label><input class="form-control" id="fr_firstName" placeholder="שם פרטי" onkeydown="if(event.key==='Enter')saveFR()"></div>
-        <div class="fg"><label class="form-label">שם משפחה <span class="required">*</span></label><input class="form-control" id="fr_lastName" placeholder="שם משפחה" onkeydown="if(event.key==='Enter')saveFR()"></div>
-        <div class="fg"><label class="form-label">ת"ז</label><input class="form-control" id="fr_idNumber" placeholder="מספר תעודת זהות" maxlength="9" inputmode="numeric" onkeydown="if(event.key==='Enter')saveFR()"></div>
-        <div class="fg"><label class="form-label">וועד (שיעור)</label>
-          <select class="form-control" id="fr_vaad">
-            <option value="">-</option>
-            <option>וועד א</option><option>וועד ב</option><option>וועד ג</option>
-            <option>וועד ד</option><option>וועד ה</option><option>וועד ו</option>
-            <option>וועד ז</option><option>וועד ח</option><option>וועד ט</option>
-          </select>
-        </div>
-        <div class="fg"><label class="form-label">יעד לקמפיין (₪)</label><input class="form-control" id="fr_target" type="number" placeholder="0" min="0" onkeydown="if(event.key==='Enter')saveFR()"></div>
-        <div class="fg"><label class="form-label">טלפון בית</label><input class="form-control" id="fr_homePhone" onkeydown="if(event.key==='Enter')saveFR()"></div>
-        <div class="fg"><label class="form-label">נייד הורה</label><input class="form-control" id="fr_parentMobile" onkeydown="if(event.key==='Enter')saveFR()"></div>
-        <div class="fg"><label class="form-label">נייד תלמיד</label><input class="form-control" id="fr_studentMobile" onkeydown="if(event.key==='Enter')saveFR()"></div>
-        <div class="fg"><label class="form-label">טלפון זמין</label>
-          <select class="form-control" id="fr_availPhone">
-            <option value="parentMobile">נייד הורה</option>
-            <option value="studentMobile">נייד תלמיד</option>
-            <option value="home">טלפון בית</option>
-          </select>
+      <div id="frc-details">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px">
+          <div class="fg"><label class="form-label" for="fr_code">קוד מתרים</label><input class="form-control" id="fr_code" readonly></div>
+          <div class="fg"><label class="form-label" for="fr_firstName">שם פרטי <span class="required">*</span></label><input class="form-control" id="fr_firstName" placeholder="שם פרטי" onkeydown="if(event.key==='Enter')saveFR()"></div>
+          <div class="fg"><label class="form-label" for="fr_lastName">שם משפחה <span class="required">*</span></label><input class="form-control" id="fr_lastName" placeholder="שם משפחה" onkeydown="if(event.key==='Enter')saveFR()"></div>
+          <div class="fg"><label class="form-label" for="fr_idKind">סוג מסמך</label>
+            <select class="form-control" id="fr_idKind" onchange="frIdFieldCheck()"><option value="id">תעודת זהות</option><option value="passport">דרכון</option></select>
+          </div>
+          <div class="fg"><label class="form-label" for="fr_idNumber">מספר מסמך</label><input class="form-control" id="fr_idNumber" placeholder="מספר זהות / דרכון" maxlength="20" dir="ltr" style="text-align:right" oninput="frIdFieldCheck()" onkeydown="if(event.key==='Enter')saveFR()"><div id="fr_idHint" style="font-size:11px;min-height:14px"></div></div>
+          <div class="fg"><label class="form-label" for="fr_vaad">שיעור</label>
+            <select class="form-control" id="fr_vaad"><option value="">-</option></select>
+          </div>
+          <div class="fg"><label class="form-label" for="fr_status">סטטוס</label>
+            <select class="form-control" id="fr_status"><option>פעיל</option><option>בוגר</option><option>עזב</option></select>
+          </div>
+          <div class="fg"><label class="form-label" for="fr_birthDate">תאריך לידה</label><input class="form-control" id="fr_birthDate" type="date" min="1940-01-01" onchange="frBirthHint()"><div id="fr_birthHint" style="font-size:11px;color:var(--muted);min-height:14px"></div></div>
+          <div class="fg"><label class="form-label" for="fr_adultOverride">גיל (כשאין תאריך לידה)</label>
+            <select class="form-control" id="fr_adultOverride"><option value="">לא ידוע</option><option value="true">בגיר (18 ומעלה)</option><option value="false">קטין</option></select>
+          </div>
+          <div class="fg" style="grid-column:span 2"><label class="form-label" for="fr_email">מייל</label><input class="form-control" id="fr_email" type="email" dir="ltr" style="text-align:right" placeholder="כתובת מייל של התלמיד" onkeydown="if(event.key==='Enter')saveFR()"></div>
+          <div class="fg" style="justify-content:flex-end"><label style="display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer"><input type="checkbox" id="fr_scholarship"> מקבל מלגה</label></div>
+          <div class="fg"><label class="form-label" for="fr_homePhone">טלפון בית</label><input class="form-control" id="fr_homePhone" onkeydown="if(event.key==='Enter')saveFR()"></div>
+          <div class="fg"><label class="form-label" for="fr_parentMobile">נייד הורה</label><input class="form-control" id="fr_parentMobile" onkeydown="if(event.key==='Enter')saveFR()"></div>
+          <div class="fg"><label class="form-label" for="fr_studentMobile">נייד תלמיד</label><input class="form-control" id="fr_studentMobile" onkeydown="if(event.key==='Enter')saveFR()"></div>
+          <div class="fg"><label class="form-label" for="fr_availPhone">טלפון זמין לגיוס</label>
+            <select class="form-control" id="fr_availPhone">
+              <option value="parentMobile">נייד הורה</option>
+              <option value="studentMobile">נייד תלמיד</option>
+              <option value="home">טלפון בית</option>
+            </select>
+          </div>
         </div>
       </div>
+      <div id="frc-parents" style="display:none"></div>
+      <div id="frc-raise" style="display:none">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
+          <div class="fg"><label class="form-label" for="fr_target">יעד למגבית הפעילה (₪)</label><input class="form-control" id="fr_target" type="number" placeholder="0" min="0" onkeydown="if(event.key==='Enter')saveFR()"></div>
+        </div>
+        <div id="frRaiseInfo"></div>
+      </div>
+      <div id="frc-history" style="display:none"></div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-danger btn-sm" id="frDeleteBtn" onclick="deleteFR()" style="margin-left:auto;display:none"><i data-lucide="trash-2" style="width:16px;height:16px;display:inline-block;vertical-align:middle;flex-shrink:0"></i> מחק</button>
@@ -2109,6 +2138,49 @@ tr:hover td { background: var(--primary-bg) }
       <button class="btn btn-navy" onclick="saveFR()">שמור</button>
       <input type="hidden" id="fr_editId">
     </div>
+  </div>
+</div>
+
+<!-- STUDENT LEFT: "did he marry?" prompt -->
+<div class="modal-overlay" id="frLeftModal">
+  <div class="modal" style="width:560px;max-width:96vw">
+    <div class="modal-header"><h3>🎓 תלמיד עזב את הישיבה</h3><button class="modal-close" onclick="frLeftCancel()">✕</button></div>
+    <div class="modal-body">
+      <p id="frLeftIntro" style="font-size:14px;margin-bottom:14px"></p>
+      <div style="display:flex;gap:8px;margin-bottom:14px">
+        <button class="btn btn-gold" id="frLeftYes" onclick="frLeftChoose(true)">💍 כן, התחתן</button>
+        <button class="btn btn-outline" id="frLeftNo" onclick="frLeftChoose(false)">לא התחתן</button>
+      </div>
+      <div id="frLeftMarried" style="display:none">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:12px">
+          <div class="fg"><label class="form-label" for="frl_year">שנת נישואין (עברית) <span class="required">*</span></label><input class="form-control" id="frl_year" placeholder="תשפ״ו"></div>
+          <div class="fg"><label class="form-label" for="frl_month">חודש נישואין</label>
+            <select class="form-control" id="frl_month"><option value="">-</option><option>תשרי</option><option>חשוון</option><option>כסלו</option><option>טבת</option><option>שבט</option><option>אדר</option><option>אדר א</option><option>אדר ב</option><option>ניסן</option><option>אייר</option><option>סיוון</option><option>תמוז</option><option>אב</option><option>אלול</option></select>
+          </div>
+          <div class="fg"><label class="form-label" for="frl_cohort">מחזור (שנה עברית)</label><input class="form-control" id="frl_cohort" placeholder="לא חובה"></div>
+        </div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:8px">התלמיד יועבר לרשימת התורמים בשיוך "בוגר". כרטיס המתרים וההיסטוריה שלו נשמרים.</div>
+        <div id="frLeftParents"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline btn-sm" onclick="frLeftCancel()">ביטול</button>
+      <button class="btn btn-navy" id="frLeftConfirm" onclick="frLeftConfirm()" style="display:none">אישור ושמירה</button>
+    </div>
+  </div>
+</div>
+
+<!-- MISSING STUDENT DATA -->
+<div class="modal-overlay" id="frMissingModal">
+  <div class="modal" style="width:860px;max-width:96vw">
+    <div class="modal-header"><h3>⚠️ נתונים חסרים בתלמידים</h3><button class="modal-close" onclick="closeModal('frMissingModal')">✕</button></div>
+    <div class="modal-body">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px">שדות אלה משפיעים על זכאות לאישורים. נבדקים תלמידים פעילים בלבד.</div>
+      <div id="frMissingChips" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"></div>
+      <div class="table-wrap"><div class="table-scroll"><table><thead><tr><th>קוד</th><th>שם</th><th>שיעור</th><th>חסר</th></tr></thead><tbody id="frMissingBody"></tbody></table></div></div>
+      <div id="frMissingMore" style="font-size:12px;color:var(--muted);margin-top:8px"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-outline btn-sm" onclick="closeModal('frMissingModal')">סגור</button></div>
   </div>
 </div>
 
@@ -3760,6 +3832,7 @@ async function loadDB() {
     }
     if (!f.campaignTargets) f.campaignTargets = {};
     if (f.availPhone === 'mobile') f.availPhone = 'parentMobile';
+    if (f.vaad && /^\s*וועד/.test(f.vaad)) f.vaad = normShiur(f.vaad);
   });
   (DB.groups||[]).forEach(g => {
     if (!g.routeIds) g.routeIds = [];
@@ -6674,6 +6747,7 @@ const DEFAULT_SETTINGS = {
   prefTimes: ['טלפוני לפני פורים','פורים בבית','טלפוני בפורים'],
   payMethods: ['מזומן','אשראי',"צ'ק",'העברה בנקאית','אחר'],
   relTypes: ['הורה','סבא','בן','שווער','אח','קרוב'],
+  shiurim: ['א','ב','ג','ד','ה','ו','ז','ח','מ'],
 };
 
 
@@ -6692,6 +6766,7 @@ const SETTINGS_LISTS = [
   {key:'prefTimes',    label:'מועדי תרמה',             hint:''},
   {key:'payMethods',   label:'אמצעי תשלום',            hint:''},
   {key:'relTypes',     label:'סוגי התאמה (קרבה משפחתית)', hint:'הורה, סבא, אח…'},
+  {key:'shiurim',      label:'שיעורים בישיבה',          hint:'א, ב, ג… (לתלמידים ולכללי זכאות)'},
 ];
 function _settingItemHtml(key, v) {
   return `<div class="setting-item" data-key="${escHtml(key)}" ondragstart="_stDragStart(event)" ondragover="_stDragOver(event)" ondragleave="this.classList.remove('drag-over')" ondrop="_stDrop(event)" ondragend="_stDragEnd(event)">
@@ -8006,8 +8081,9 @@ function renderFRPage() {
   // Populate vaad filter
   const vaadSel = document.getElementById('frVaad');
   if (vaadSel) {
-    const vaads = [...new Set(DB.fundraisers.map(f => f.vaad).filter(Boolean))].sort();
-    vaadSel.innerHTML = '<option value="">כל הוועדים</option>' + vaads.map(v=>`<option>${escHtml(v)}</option>`).join('');
+    const cur = vaadSel.value;
+    vaadSel.innerHTML = '<option value="">כל השיעורים</option>' + frShiurim().map(v=>`<option value="${escHtml(v)}">${escHtml(v)}</option>`).join('');
+    vaadSel.value = cur;
   }
   if (!can('edit')) {
     const btns = document.getElementById('frBtns');
@@ -8018,12 +8094,16 @@ function renderFRPage() {
 function renderFRList() {
   const q = (document.getElementById('frSearch')?.value||'').trim().toLowerCase();
   const vaad = document.getElementById('frVaad')?.value||'';
+  const stSel = document.getElementById('frStatus')?.value ?? 'active';
   const ac = activeCampaign();
+  const missBtn = document.getElementById('frMissingBtn');
+  if (missBtn) { const n = DB.fundraisers.filter(f => frIsActive(f) && frMissing(f).length).length; missBtn.textContent = '⚠️ נתונים חסרים' + (n ? ' (' + n + ')' : ''); }
 
   let rows = DB.fundraisers.filter(f => {
     const nm = ((f.firstName||'') + ' ' + (f.lastName||'')).toLowerCase();
-    return (!q || nm.includes(q) || (f.code||'').toLowerCase().includes(q) || (f.groupCode||'').includes(q))
-      && (!vaad || f.vaad === vaad);
+    return (!q || nm.includes(q) || (f.code||'').toLowerCase().includes(q) || (f.groupCode||'').includes(q) || (f.idNumber||'').includes(q) || (f.vaad||'').toLowerCase().includes(q))
+      && (!vaad || f.vaad === vaad)
+      && (stSel === '' || (stSel === 'active' ? frIsActive(f) : frStatus(f) === stSel));
   });
 
   rows.sort((a,b) => {
@@ -8042,22 +8122,24 @@ function renderFRList() {
   if (!body) return;
   const ce = can('edit');
   body.innerHTML = rows.length === 0
-    ? _emptyState(12, (DB.fundraisers||[]).length ? { action: "document.getElementById('frSearch')&&(document.getElementById('frSearch').value='');document.getElementById('frVaad')&&(document.getElementById('frVaad').value='');renderFRList()" } : null, { icon: '🎓', title: 'אין מתרימים עדיין', hint: 'הוסף מתרים או ייבא רשימת תלמידים מאקסל', action: 'openFRModal()', label: '+ הוסף מתרים', needEdit: true })
+    ? _emptyState(13, (DB.fundraisers||[]).length ? { action: "document.getElementById('frSearch')&&(document.getElementById('frSearch').value='');document.getElementById('frVaad')&&(document.getElementById('frVaad').value='');document.getElementById('frStatus')&&(document.getElementById('frStatus').value='');renderFRList()" } : null, { icon: '🎓', title: 'אין מתרימים עדיין', hint: 'הוסף מתרים או ייבא רשימת תלמידים מאקסל', action: 'openFRModal()', label: '+ הוסף מתרים', needEdit: true })
     : rows.map(f => {
         const raised = frRaisedTotal(f.id, ac?.id);
         const target = ac?.id && f.campaignTargets ? (f.campaignTargets[ac.id]||f.target||0) : parseFloat(f.target||0);
         const pct = target > 0 ? Math.min(raised/target*100, 100) : 0;
-        const avail = f.availPhone === 'home' ? (f.homePhone||'') : f.availPhone === 'studentMobile' ? (f.studentMobile||'') : (f.parentMobile||f.mobile||'');
+        const availKey = f.availPhone === 'home' ? 'home' : f.availPhone === 'studentMobile' ? 'studentMobile' : 'parentMobile';
+        const ph = (key, v) => `<td style="font-size:11px;${availKey===key?'font-weight:700':''}">${escHtml(v||'')}</td>`;
         const milestone = target > 0 && raised >= target ? ' 🏆' : target > 0 && raised >= target*0.5 ? ' 🎯' : '';
-        return `<tr onclick="openFRModal('${f.id}')">
+        const st = frStatus(f);
+        const stBadge = st === 'פעיל' ? '<span class="badge" style="background:var(--teal-bg);color:var(--teal)">פעיל</span>' : `<span class="badge" style="background:var(--stone-100,#eee);color:var(--stone-600,#555)">${escHtml(st)}</span>`;
+        return `<tr onclick="openFRModal('${f.id}')"${st !== 'פעיל' ? ' style="opacity:.7"' : ''}>
           <td onclick="event.stopPropagation()" style="padding:6px"><input type="checkbox" class="fr-row-cb" data-id="${f.id}" aria-label="בחר את ${escHtml((f.firstName||'')+' '+(f.lastName||''))}" onchange="updateFRBulkBar()"></td>
           <td><strong>${escHtml(f.code||'')}</strong></td>
           <td>${escHtml(f.firstName||'')} ${escHtml(f.lastName||'')}${milestone}</td>
+          <td style="font-size:11px" dir="ltr">${f.idNumber ? escHtml(f.idNumber) + (f.idKind==='passport' ? ' 🛂' : '') : '<span style="color:var(--danger)">—</span>'}</td>
           <td>${escHtml(f.vaad||'')}</td>
-          <td style="font-size:11px">${escHtml(f.homePhone||'')}</td>
-          <td style="font-size:11px">${escHtml(f.parentMobile||f.mobile||'')}</td>
-          <td style="font-size:11px">${escHtml(f.studentMobile||'')}</td>
-          <td style="font-size:11px;font-weight:600">${escHtml(avail)}</td>
+          <td>${stBadge}</td>
+          ${ph('home', f.homePhone)}${ph('parentMobile', f.parentMobile||f.mobile)}${ph('studentMobile', f.studentMobile)}
           <td>${target > 0 ? '₪'+target.toLocaleString() : ''}</td>
           <td><strong style="color:var(--success)">₪${raised.toLocaleString()}</strong></td>
           <td style="min-width:100px">
@@ -8105,6 +8187,85 @@ function deleteSelectedFR() {
   toast(ids.length + ' מתרימים נמחקו');
 }
 
+// ════════════════════════════════════════════════════
+// STUDENT (fundraiser) CARD — details · parents · raising · history
+// ════════════════════════════════════════════════════
+const FR_STATUSES = ['פעיל','בוגר','עזב'];
+// A record with no status is treated as active (nothing was ever stored for the
+// existing students); it is only written explicitly when someone sets it.
+function frStatus(f) { return FR_STATUSES.includes(f && f.status) ? f.status : 'פעיל'; }
+function frIsActive(f) { return frStatus(f) === 'פעיל'; }
+// "וועד א" / "א׳" / " א " → "א"
+function normShiur(v) { return String(v == null ? '' : v).replace(/^\s*וועד\s*/, '').replace(/["'׳״\s]/g, ''); }
+// ת"ז is stored zero-padded to 9 digits (the phone line matches on it); a passport is stored as typed.
+function normStudentId(v, kind) {
+  v = String(v == null ? '' : v).trim().replace(/[‎‏‪-‮\s]/g, '');
+  if (!v) return '';
+  if (kind === 'passport') return v;
+  const d = v.replace(/\D/g, '');
+  return d ? (d.length < 9 ? d.padStart(9, '0') : d) : '';
+}
+function frShiurim(extra) {
+  const base = (getSettings().shiurim || []).slice();
+  (DB.fundraisers || []).forEach(f => { if (f.vaad && !base.includes(f.vaad)) base.push(f.vaad); });
+  if (extra && !base.includes(extra)) base.push(extra);
+  return base;
+}
+function _frFillShiurSelect(current) {
+  const sel = document.getElementById('fr_vaad'); if (!sel) return;
+  sel.innerHTML = '<option value="">-</option>' + frShiurim(current).map(v => `<option value="${escHtml(v)}">${escHtml(v)}</option>`).join('');
+  sel.value = current || '';
+}
+function frAgeOn(birthDate, now) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(birthDate || ''); if (!m) return null;
+  now = now || new Date();
+  let age = now.getFullYear() - +m[1];
+  if (now.getMonth() + 1 < +m[2] || (now.getMonth() + 1 === +m[2] && now.getDate() < +m[3])) age--;
+  return age;
+}
+function frIdFieldCheck() {
+  const kind = document.getElementById('fr_idKind').value;
+  const raw = document.getElementById('fr_idNumber').value.trim();
+  const hint = document.getElementById('fr_idHint'); if (!hint) return;
+  if (!raw) { hint.textContent = ''; return; }
+  const editId = document.getElementById('fr_editId').value;
+  const nid = normStudentId(raw, kind);
+  const dup = (DB.fundraisers || []).find(f => f.id !== editId && f.idNumber && normStudentId(f.idNumber, f.idKind || 'id') === nid);
+  if (dup) { hint.style.color = 'var(--danger)'; hint.textContent = '⚠ קיים אצל ' + ((dup.firstName || '') + ' ' + (dup.lastName || '')).trim(); return; }
+  if (kind === 'passport') { hint.style.color = 'var(--muted)'; hint.textContent = ''; return; }
+  if (/\D/.test(raw.replace(/\s/g, ''))) { hint.style.color = 'var(--danger)'; hint.textContent = 'בת"ז יש להזין ספרות בלבד'; return; }
+  if (nid.length > 9) { hint.style.color = 'var(--danger)'; hint.textContent = 'ארוך מ-9 ספרות'; return; }
+  if (nid.length === 9 && !validateIsraeliId(nid)) { hint.style.color = '#b45309'; hint.textContent = '⚠ ספרת ביקורת לא תקינה'; return; }
+  hint.style.color = 'var(--success)';
+  hint.textContent = (raw.replace(/\D/g, '').length < 9 ? 'יישמר כ-' + nid : '✓ תקין');
+}
+function frBirthHint() {
+  const v = document.getElementById('fr_birthDate').value, el = document.getElementById('fr_birthHint');
+  const a = frAgeOn(v); el.textContent = a == null ? '' : 'גיל ' + a;
+}
+let _frTab = 'details';
+function switchFRTab(t) {
+  _frTab = t;
+  ['details', 'parents', 'raise', 'history'].forEach(x => {
+    const el = document.getElementById('frc-' + x); if (el) el.style.display = x === t ? '' : 'none';
+    document.getElementById('frt-' + x)?.classList.toggle('active', x === t);
+  });
+  if (t === 'parents') renderFRParents();
+  if (t === 'raise') renderFRRaise();
+  if (t === 'history') renderFRHistory();
+}
+function _frResetForm() {
+  ['fr_firstName','fr_lastName','fr_idNumber','fr_birthDate','fr_email','fr_homePhone','fr_parentMobile','fr_studentMobile','fr_target'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('fr_idKind').value = 'id';
+  document.getElementById('fr_status').value = 'פעיל';
+  document.getElementById('fr_adultOverride').value = '';
+  document.getElementById('fr_scholarship').checked = false;
+  document.getElementById('fr_availPhone').value = 'parentMobile';
+  _frFillShiurSelect('');
+  document.getElementById('fr_code').value = genFRCode(); // persisted on save
+  document.getElementById('fr_idHint').textContent = ''; document.getElementById('fr_birthHint').textContent = '';
+}
+
 // ── FR Modal ──
 function openFRModal(id) {
   if (!needRole('edit', 'לערוך נתונים')) return;
@@ -8119,32 +8280,51 @@ function openFRModal(id) {
     document.getElementById('fr_code').value = f.code||'';
     document.getElementById('fr_firstName').value = f.firstName||'';
     document.getElementById('fr_lastName').value = f.lastName||'';
+    document.getElementById('fr_idKind').value = f.idKind === 'passport' ? 'passport' : 'id';
     document.getElementById('fr_idNumber').value = f.idNumber||'';
-    document.getElementById('fr_vaad').value = f.vaad||'';
+    _frFillShiurSelect(f.vaad || '');
+    document.getElementById('fr_status').value = frStatus(f);
+    document.getElementById('fr_birthDate').value = f.birthDate||'';
+    document.getElementById('fr_adultOverride').value = f.isAdultOverride === true ? 'true' : f.isAdultOverride === false ? 'false' : '';
+    document.getElementById('fr_email').value = f.email||'';
+    document.getElementById('fr_scholarship').checked = !!f.hasScholarship;
     document.getElementById('fr_homePhone').value = f.homePhone||'';
     document.getElementById('fr_parentMobile').value = f.parentMobile||(f.mobile||'');
     document.getElementById('fr_studentMobile').value = f.studentMobile||'';
     document.getElementById('fr_availPhone').value = f.availPhone||'parentMobile';
     const target = activeCampaignId && f.campaignTargets ? (f.campaignTargets[activeCampaignId]||0) : (f.target||0);
     document.getElementById('fr_target').value = target||'';
+    frIdFieldCheck(); frBirthHint();
   } else {
-    ['fr_firstName','fr_lastName','fr_idNumber','fr_homePhone','fr_parentMobile','fr_studentMobile','fr_target'].forEach(id => document.getElementById(id).value = '');
-    document.getElementById('fr_vaad').value = '';
-    document.getElementById('fr_availPhone').value = 'parentMobile';
-    document.getElementById('fr_code').value = genFRCode(); // persisted on save
+    _frResetForm();
   }
+  switchFRTab('details');
   openModal('frModal');
 }
 
-// Read the fundraiser form into a record (shared by save / save-and-new)
-function _collectFRForm() {
+// Read + validate the fundraiser form. Never touches DB — so the "he left" prompt can
+// run between validation and saving. Returns {obj, existing} or null (a toast says why).
+function _readFRForm() {
   const fn = document.getElementById('fr_firstName').value.trim();
   const ln = document.getElementById('fr_lastName').value.trim();
-  if (!fn && !ln) { toastWarn('יש להזין שם'); return null; }
+  if (!fn && !ln) { toastWarn('יש להזין שם'); switchFRTab('details'); return null; }
   const editId = document.getElementById('fr_editId').value;
-  // Duplicate detection: idNumber + cross-field phones (warn, don't block)
+  const idKind = document.getElementById('fr_idKind').value === 'passport' ? 'passport' : 'id';
+  const rawId = document.getElementById('fr_idNumber').value.trim();
+  if (idKind === 'id' && rawId && /\D/.test(rawId.replace(/\s/g, ''))) { toastWarn('בת"ז יש להזין ספרות בלבד (לדרכון בחר "דרכון")'); switchFRTab('details'); return null; }
+  const idNumber = normStudentId(rawId, idKind);
+  if (idKind === 'id' && idNumber.length > 9) { toastWarn('מספר זהות ארוך מ-9 ספרות'); switchFRTab('details'); return null; }
+  if (idNumber) {
+    const dupId = DB.fundraisers.find(f => f.id !== editId && f.idNumber && normStudentId(f.idNumber, f.idKind || 'id') === idNumber);
+    if (dupId) { toastWarn(`מספר המסמך כבר קיים אצל ${dupId.firstName||''} ${dupId.lastName||''}`.trim()); switchFRTab('details'); return null; }
+    if (idKind === 'id' && idNumber.length === 9 && !validateIsraeliId(idNumber)) showDuplicateToast('⚠️ ספרת הביקורת של ת"ז אינה תקינה (נשמר בכל זאת)');
+  }
+  const birthDate = document.getElementById('fr_birthDate').value;
+  if (birthDate && (birthDate > _ymd(new Date()) || birthDate < '1940-01-01')) { toastWarn('תאריך הלידה אינו סביר'); switchFRTab('details'); return null; }
+  const email = document.getElementById('fr_email').value.trim().toLowerCase();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { toastWarn('כתובת המייל אינה תקינה'); switchFRTab('details'); return null; }
+  // Phones: warn, don't block
   const dupCheck = checkFRDuplicates({
-    idNumber: document.getElementById('fr_idNumber').value.trim(),
     homePhone: document.getElementById('fr_homePhone').value.trim(),
     parentMobile: document.getElementById('fr_parentMobile').value.trim(),
     studentMobile: document.getElementById('fr_studentMobile').value.trim(),
@@ -8155,13 +8335,19 @@ function _collectFRForm() {
   const existing = editId ? DB.fundraisers.find(x => x.id === editId) : null;
   const campaignTargets = existing?.campaignTargets ? {...existing.campaignTargets} : {};
   if (activeCampaignId) campaignTargets[activeCampaignId] = targetVal;
+  const ov = document.getElementById('fr_adultOverride').value;
   const obj = {
     ...(existing||{}),
     id: editId || 'FR' + Date.now(),
     code: document.getElementById('fr_code').value,
     firstName: fn, lastName: ln,
-    idNumber: document.getElementById('fr_idNumber').value.trim(),
-    vaad: document.getElementById('fr_vaad').value,
+    idKind, idNumber,
+    vaad: normShiur(document.getElementById('fr_vaad').value),
+    status: document.getElementById('fr_status').value,
+    birthDate,
+    isAdultOverride: ov === 'true' ? true : ov === 'false' ? false : null,
+    email,
+    hasScholarship: document.getElementById('fr_scholarship').checked,
     homePhone: document.getElementById('fr_homePhone').value.trim(),
     parentMobile: document.getElementById('fr_parentMobile').value.trim(),
     studentMobile: document.getElementById('fr_studentMobile').value.trim(),
@@ -8169,45 +8355,265 @@ function _collectFRForm() {
     campaignTargets,
     target: targetVal,
   };
-  if (editId) {
-    const idx = DB.fundraisers.findIndex(x => x.id === editId);
-    if (idx >= 0) DB.fundraisers[idx] = obj;
-  } else {
-    DB.fundraisers.push(obj);
-  }
-  auditLog(editId ? 'edit' : 'create', `${editId?'עדכון':'הוספת'} מתרים: ${fn} ${ln}`);
-  return obj;
+  return { obj, existing };
 }
-
-function saveFR() {
+function _commitFR({ obj, existing }) {
+  if (existing) { const idx = DB.fundraisers.findIndex(x => x.id === existing.id); if (idx >= 0) DB.fundraisers[idx] = obj; }
+  else DB.fundraisers.push(obj);
+  const fn = obj.firstName, ln = obj.lastName;
+  const was = existing ? frStatus(existing) : null;
+  auditLog(existing ? 'edit' : 'create', `${existing?'עדכון':'הוספת'} מתרים: ${fn} ${ln}` + (was && was !== obj.status ? ` (סטטוס: ${was} ← ${obj.status})` : ''), null, {frId: obj.id, kind: 'student'});
+}
+// Saving a student whose status just became "עזב" first asks whether he married.
+function _frNeedsLeftPrompt(r) { return !!r.existing && frStatus(r.existing) !== 'עזב' && r.obj.status === 'עזב' && !_frLeftDecision; }
+let _frLeftDecision = null;
+function _frSave(andNew) {
   if(_tooSoon('fr')) return;
   if (!can('edit')) { toast('אין הרשאה'); return; }
-  if (!_collectFRForm()) return;
-  saveDB(); closeModal('frModal'); renderFRList();
-  if (document.getElementById('pageDash').classList.contains('active')) renderDash();
-}
-
-function saveFRandNew() {
-  if(_tooSoon('fr')) return;
-  if (!can('edit')) { toast('אין הרשאה'); return; }
-  if (!_collectFRForm()) return;
+  const r = _readFRForm(); if (!r) return;
+  if (_frNeedsLeftPrompt(r)) { openFRLeftPrompt(r.obj); return; }
+  const decision = _frLeftDecision; _frLeftDecision = null;
+  _commitFR(r);
+  if (decision) _frApplyLeft(r.obj, decision);
   saveDB(); renderFRList();
-  // Reset for new
-  document.getElementById('fr_editId').value = '';
-  document.getElementById('frModalTitle').textContent = 'הוספת מתרים';
-  document.getElementById('frDeleteBtn').style.display = 'none';
-  ['fr_firstName','fr_lastName','fr_idNumber','fr_homePhone','fr_parentMobile','fr_studentMobile','fr_target'].forEach(id=>document.getElementById(id).value='');
-  document.getElementById('fr_vaad').value = '';
-  document.getElementById('fr_availPhone').value = 'parentMobile';
-  document.getElementById('fr_code').value = genFRCode(); // persisted on save
-  setTimeout(()=>document.getElementById('fr_firstName').focus(),50);
+  if (document.getElementById('pageDash').classList.contains('active')) renderDash();
+  if (andNew) {
+    document.getElementById('fr_editId').value = '';
+    document.getElementById('frModalTitle').textContent = 'הוספת מתרים';
+    document.getElementById('frDeleteBtn').style.display = 'none';
+    _frResetForm(); switchFRTab('details');
+    setTimeout(()=>document.getElementById('fr_firstName').focus(),50);
+  } else closeModal('frModal');
 }
+function saveFR() { _frSave(false); }
+function saveFRandNew() { _frSave(true); }
 
 function deleteFR() {
   const id = document.getElementById('fr_editId').value;
   if (!confirm('למחוק מתרים זה?')) return;
   deleteFRById(id);
   closeModal('frModal');
+}
+
+// ── "He left" flow: did he marry? → alumnus donor ──
+function openFRLeftPrompt(obj) {
+  document.getElementById('frLeftIntro').textContent = `${(obj.firstName||'')} ${(obj.lastName||'')} עובר לסטטוס "עזב". האם התחתן?`;
+  document.getElementById('frLeftMarried').style.display = 'none';
+  document.getElementById('frLeftConfirm').style.display = 'none';
+  document.getElementById('frLeftYes').style.display = ''; document.getElementById('frLeftNo').style.display = '';
+  ['frl_year','frl_cohort'].forEach(i => document.getElementById(i).value = ''); document.getElementById('frl_month').value = '';
+  window._frLeftObj = obj;
+  openModal('frLeftModal');
+}
+function _frParentRows(frId) {
+  return frParentDonors(frId).map(d => {
+    const affils = _donorAffilList(d);
+    const convertible = affils.some(a => a === 'הורה תלמיד' || a === 'סבא תלמיד');
+    const others = (DB.fundraisers||[]).filter(x => x.id !== frId && frIsActive(x) && (d.relations||[]).some(r => r.donorId === 'fr_' + x.id));
+    return { d, convertible, others };
+  });
+}
+function frLeftChoose(married) {
+  const obj = window._frLeftObj; if (!obj) return;
+  if (!married) { _frLeftDecision = { married: false }; closeModal('frLeftModal'); _lastActionAt['fr'] = 0; _frSave(false); return; }
+  document.getElementById('frLeftMarried').style.display = '';
+  document.getElementById('frLeftConfirm').style.display = '';
+  document.getElementById('frLeftYes').style.display = 'none'; document.getElementById('frLeftNo').style.display = 'none';
+  if (!document.getElementById('frl_year').value) {
+    try {
+      const y = new Intl.DateTimeFormat('en-u-ca-hebrew', { year: 'numeric' }).formatToParts(new Date()).find(p => p.type === 'year')?.value;
+      if (y && /^\d+$/.test(y)) document.getElementById('frl_year').value = gregToHebYear(parseInt(y)).replace(/^ה'/, '').replace(/"/g, '״');
+    } catch (e) {}
+  }
+  const rows = _frParentRows(obj.id).filter(x => x.convertible);
+  document.getElementById('frLeftParents').innerHTML = rows.length ? `<div style="font-weight:700;font-size:12px;margin-bottom:6px">עדכון שיוך הורים</div>` + rows.map(({ d, others }) =>
+    `<label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:5px;cursor:pointer"><input type="checkbox" class="frl-parent" value="${escHtml(d.id)}" ${others.length ? '' : 'checked'}> ${escHtml(donorName(d))} — להעביר ל"הורה בוגר"${others.length ? ` <span style="font-size:11px;color:var(--muted)">(יש אח פעיל: ${escHtml(others.map(o => o.firstName).join(', '))})</span>` : ''}</label>`).join('') : '';
+}
+function frLeftCancel() { _frLeftDecision = null; window._frLeftObj = null; closeModal('frLeftModal'); }
+function frLeftConfirm() {
+  const year = document.getElementById('frl_year').value.trim();
+  if (!year) { toastWarn('יש למלא שנת נישואין'); return; }
+  _frLeftDecision = {
+    married: true, marriageYear: year,
+    marriageMonth: document.getElementById('frl_month').value,
+    cohort: document.getElementById('frl_cohort').value.trim(),
+    convertParents: Array.from(document.querySelectorAll('.frl-parent:checked')).map(c => c.value),
+  };
+  closeModal('frLeftModal'); _lastActionAt['fr'] = 0; _frSave(false);
+}
+function _frSetAffil(d, mutate) {
+  const list = mutate(_donorAffilList(d).slice());
+  d.affils = [...new Set(list)]; d.affil = d.affils.join(', ');
+}
+// Create (or link) the alumnus donor card, tie it to the parents, and convert the chosen parents.
+function _frApplyLeft(f, dec) {
+  const name = ((f.firstName||'') + ' ' + (f.lastName||'')).trim();
+  if (!dec.married) { return; }
+  const fi = DB.fundraisers.findIndex(x => x.id === f.id); const rec = fi >= 0 ? DB.fundraisers[fi] : f;
+  let donor = rec.linkedDonorId ? DB.donors.find(d => d.id === rec.linkedDonorId) : null;
+  if (!donor && rec.idKind !== 'passport' && rec.idNumber) donor = DB.donors.find(d => d.idNumber && normStudentId(d.idNumber, 'id') === rec.idNumber);
+  let created = false;
+  if (!donor) {
+    created = true;
+    donor = {
+      id: 'D' + Date.now() + Math.random().toString(36).slice(2, 6), code: genCode(), title: '', closingName: '',
+      firstName: rec.firstName || '', lastName: rec.lastName || '', affil: '', affils: [],
+      address: '', entrance: '', zip: '', phone: '', mobile: rec.studentMobile || '', email: rec.email || '',
+      idNumber: rec.idKind === 'passport' ? '' : (rec.idNumber || ''), status: 'פעיל', prefTime: '',
+      notes: 'הועבר מרשימת התלמידים (עזב את הישיבה)', cardNotes: '', createdAt: new Date().toISOString(),
+      donations: [], futureDonations: [], relations: [],
+    };
+    DB.donors.push(donor);
+  }
+  _frSetAffil(donor, l => { l = l.filter(a => a !== 'תלמיד'); l.push('בוגר'); return l; });
+  donor.marriageYear = dec.marriageYear || donor.marriageYear || '';
+  if (dec.marriageMonth) donor.marriageMonth = dec.marriageMonth;
+  if (dec.cohort) donor.cohort = dec.cohort;
+  if (!donor.relations) donor.relations = [];
+  // alumnus ↔ parents (the donors that listed this student as their son)
+  frParentDonors(rec.id).forEach(p => {
+    const rel = (p.relations || []).find(r => r.donorId === 'fr_' + rec.id);
+    if (!rel || rel.type !== 'בן') return;
+    if (!donor.relations.some(r => r.donorId === p.id)) donor.relations.push({ donorId: p.id, type: 'הורה' });
+    if (!p.relations.some(r => r.donorId === donor.id)) p.relations.push({ donorId: donor.id, type: 'בן' });
+  });
+  let converted = 0;
+  (dec.convertParents || []).forEach(pid => {
+    const p = DB.donors.find(d => d.id === pid); if (!p) return;
+    _frSetAffil(p, l => l.map(a => a === 'הורה תלמיד' ? 'הורה בוגר' : a === 'סבא תלמיד' ? 'סבא בוגר' : a));
+    converted++;
+  });
+  rec.linkedDonorId = donor.id;
+  auditLog('edit', `תלמיד עזב והתחתן: ${name} — ${created ? 'נוצר כרטיס תורם' : 'קושר לכרטיס תורם קיים'} (בוגר, ${dec.marriageYear})` + (converted ? `, ${converted} הורים הועברו ל"הורה בוגר"` : ''), null, { frId: rec.id, donorId: donor.id, kind: 'student' });
+  toast('✓ ' + name + ' הועבר לרשימת התורמים כבוגר');
+  try { renderAll(); renderGlobalStats(); } catch (e) {}
+}
+
+// ── Parents tab (donors that hold a relation to fr_<id>) ──
+function frParentDonors(frId) { return (DB.donors || []).filter(d => (d.relations || []).some(r => r.donorId === 'fr_' + frId)); }
+function renderFRParents() {
+  const host = document.getElementById('frc-parents'); if (!host) return;
+  const id = document.getElementById('fr_editId').value;
+  if (!id) { host.innerHTML = '<div style="text-align:center;padding:30px;color:var(--muted)">ניתן לקשר הורים לאחר שמירת התלמיד</div>'; return; }
+  const f = DB.fundraisers.find(x => x.id === id); if (!f) return;
+  const parents = frParentDonors(id);
+  const types = getSettings().relTypes || [];
+  let linked = '';
+  if (f.linkedDonorId) {
+    const ld = DB.donors.find(d => d.id === f.linkedDonorId);
+    if (ld) linked = `<div style="background:var(--primary-bg);border:1px solid var(--primary-border);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:13px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span>🎓 כבוגר: כרטיס תורם <strong>${escHtml(donorName(ld))}</strong> <span style="color:var(--muted)">${escHtml(ld.code||'')}</span></span><button class="btn btn-outline btn-sm" onclick="closeModal('frModal');setTimeout(()=>openDonorModal('${ld.id}'),100)">פתח כרטיס</button></div>`;
+  }
+  host.innerHTML = linked + `<div style="font-weight:700;margin-bottom:8px">הורים ומשפחה (מרשימת התורמים)</div>` +
+    (parents.length ? parents.map(d => {
+      const rel = (d.relations || []).find(r => r.donorId === 'fr_' + id);
+      const hasParentAffil = _donorAffilList(d).some(a => PARENT_AFFILS.includes(a));
+      return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:var(--bg-app);border:1px solid var(--border);border-radius:10px;padding:10px 13px;margin-bottom:7px">
+        <div><strong style="color:var(--primary);cursor:pointer" onclick="closeModal('frModal');setTimeout(()=>openDonorModal('${d.id}'),100)">${escHtml(donorName(d))}</strong>
+          <span class="badge" style="background:var(--purple-bg);color:var(--purple);margin-right:8px">${escHtml(rel?.type||'')}</span>
+          <span style="font-size:11px;color:var(--muted)">${escHtml(_donorAffilList(d).join(', ')||'ללא שיוך')} · ${escHtml(d.mobile||d.phone||'')}</span></div>
+        <div style="display:flex;gap:6px">${hasParentAffil ? '' : `<button class="btn btn-outline btn-sm" onclick="frAddParentAffil('${d.id}')">+ שיוך "${frIsActive(f)?'הורה תלמיד':'הורה בוגר'}"</button>`}
+          <button class="btn btn-danger btn-sm" onclick="frUnlinkParent('${d.id}')">הסר קישור</button></div>
+      </div>`; }).join('') : '<div style="padding:10px 0;color:var(--muted);font-size:13px">אין הורים מקושרים עדיין. ההורים הם תורמים שהוגדרה להם התאמה לתלמיד זה.</div>') +
+    `<div style="border-top:1px solid var(--border);margin-top:14px;padding-top:12px">
+      <div style="font-weight:700;font-size:13px;margin-bottom:6px">קישור תורם כהורה / קרוב</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start">
+        <div style="flex:1;min-width:200px"><input class="form-control" id="frpSearch" placeholder="🔍 חיפוש תורם לפי שם או קוד" oninput="frParentSearch()"><div class="pick-results" id="frpResults"></div></div>
+        <select class="form-control" id="frpType" style="width:130px" aria-label="סוג קרבה">${types.map(t => `<option${t==='בן'?' selected':''}>${escHtml(t)}</option>`).join('')}</select>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px">סוג הקרבה מתאר מה התלמיד ביחס לתורם (למשל "בן" = התלמיד הוא בנו של התורם).</div>
+    </div>`;
+}
+function frParentSearch() {
+  const q = (document.getElementById('frpSearch').value || '').trim().toLowerCase();
+  const id = document.getElementById('fr_editId').value;
+  const res = q.length < 2 ? [] : DB.donors.filter(d => !(d.relations||[]).some(r => r.donorId === 'fr_' + id) &&
+    (donorName(d).toLowerCase().includes(q) || (d.code||'').toLowerCase().includes(q))).slice(0, 8);
+  document.getElementById('frpResults').innerHTML = res.map(d =>
+    `<div class="pick-item" onclick="frLinkParent('${d.id}')">${escHtml(donorName(d))} <span style="font-size:10px;color:var(--muted)">${escHtml(d.code||'')} ${escHtml(d.address||'')}</span></div>`).join('') || (q.length >= 2 ? '<p style="font-size:11px;color:var(--muted);padding:5px">לא נמצאו</p>' : '');
+}
+function frLinkParent(donorId) {
+  if (!needRole('edit', 'לערוך נתונים')) return;
+  const id = document.getElementById('fr_editId').value; const f = DB.fundraisers.find(x => x.id === id);
+  const d = DB.donors.find(x => x.id === donorId); if (!f || !d) return;
+  const type = document.getElementById('frpType').value || 'בן';
+  d.relations = d.relations || [];
+  if (d.relations.some(r => r.donorId === 'fr_' + id)) { toast('כבר מקושר'); return; }
+  d.relations.push({ donorId: 'fr_' + id, type });
+  auditLog('create', `קישור הורה לתלמיד: ${donorName(d)} ← ${f.firstName} ${f.lastName} (${type})`, null, { frId: id, donorId: d.id, kind: 'relation', refId: 'fr_' + id });
+  renderFRParents(); toast('✓ קושר');
+}
+function frUnlinkParent(donorId) {
+  if (!needRole('edit', 'לערוך נתונים')) return;
+  const id = document.getElementById('fr_editId').value; const f = DB.fundraisers.find(x => x.id === id);
+  const d = DB.donors.find(x => x.id === donorId); if (!f || !d) return;
+  if (!confirm('להסיר את הקישור בין ' + donorName(d) + ' לתלמיד?')) return;
+  d.relations = (d.relations || []).filter(r => r.donorId !== 'fr_' + id);
+  auditLog('delete', `הסרת קישור הורה: ${donorName(d)} ← ${f.firstName} ${f.lastName}`, null, { frId: id, donorId: d.id, kind: 'relation' });
+  renderFRParents();
+}
+function frAddParentAffil(donorId) {
+  if (!needRole('edit', 'לערוך נתונים')) return;
+  const id = document.getElementById('fr_editId').value; const f = DB.fundraisers.find(x => x.id === id);
+  const d = DB.donors.find(x => x.id === donorId); if (!f || !d) return;
+  const a = frIsActive(f) ? 'הורה תלמיד' : 'הורה בוגר';
+  _frSetAffil(d, l => { l.push(a); return l; });
+  auditLog('edit', `שיוך "${a}" ל-${donorName(d)}`, null, { frId: id, donorId: d.id, kind: 'donor' });
+  renderFRParents();
+}
+
+// ── Raising tab ──
+function renderFRRaise() {
+  const host = document.getElementById('frRaiseInfo'); if (!host) return;
+  const id = document.getElementById('fr_editId').value;
+  if (!id) { host.innerHTML = '<div style="color:var(--muted);font-size:13px">נתוני גיוס יופיעו לאחר שמירת התלמיד</div>'; return; }
+  const ac = activeCampaign();
+  const raised = ac ? frRaisedTotal(id, ac.id) : 0, all = frRaisedTotal(id);
+  const groups = (DB.groups || []).filter(g => (g.memberIds || []).includes(id));
+  host.innerHTML = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+      <div style="background:var(--bg-app);border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center"><div style="font-size:11px;color:var(--muted)">גויס במגבית ${escHtml(ac?.name||'')}</div><div style="font-size:20px;font-weight:700;color:var(--success)">₪${raised.toLocaleString()}</div></div>
+      <div style="background:var(--bg-app);border:1px solid var(--border);border-radius:10px;padding:12px;text-align:center"><div style="font-size:11px;color:var(--muted)">סה"כ גויס (כל המגביות)</div><div style="font-size:20px;font-weight:700">₪${all.toLocaleString()}</div></div></div>
+    <div style="font-weight:700;font-size:13px;margin-bottom:6px">קבוצות</div>` +
+    (groups.length ? groups.map(g => { const fd = (DB.fundraisingDates||[]).find(x => x.id === g.fundraisingDateId); return `<div style="padding:6px 0;border-bottom:1px solid var(--border);font-size:13px">${escHtml(g.name||'')} <span style="color:var(--muted);font-size:11px">${escHtml(g.code||'')} ${fd?'· '+escHtml(fd.label||''):''}</span></div>`; }).join('') : '<div style="color:var(--muted);font-size:13px">לא משובץ לקבוצה</div>');
+}
+
+// ── History tab ──
+function renderFRHistory() {
+  const host = document.getElementById('frc-history'); if (!host) return;
+  const id = document.getElementById('fr_editId').value;
+  if (!id) { host.innerHTML = '<div style="text-align:center;padding:30px;color:var(--muted)">היסטוריה תופיע לאחר שמירת התלמיד</div>'; return; }
+  const f = DB.fundraisers.find(x => x.id === id);
+  const name = f ? ((f.firstName||'') + ' ' + (f.lastName||'')).trim() : '';
+  const log = (DB.auditLog || []).filter(e => (e.meta && e.meta.frId === id) || (name.length > 3 && /מתרים|תלמיד/.test(e.description||'') && (e.description||'').includes(name))).slice(0, 100);
+  host.innerHTML = log.length ? `<div style="display:flex;flex-direction:column;gap:6px">` + log.map(e => {
+    const dt = new Date(e.ts).toLocaleString('he-IL', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' });
+    return `<div style="background:var(--bg-app);border:1px solid var(--border);border-radius:8px;padding:8px 12px;font-size:13px"><div>${escHtml(e.description||'')}</div><div style="font-size:11px;color:var(--muted)">${escHtml(dt)} · ${escHtml(e.user||'')}</div></div>`; }).join('') + '</div>'
+    : '<div style="text-align:center;padding:30px;color:var(--muted)">אין רשומות היסטוריה</div>';
+}
+
+// ── Missing data (affects certificate eligibility) ──
+const FR_MISSING_LABELS = { idNumber:'ת"ז / דרכון', birthDate:'תאריך לידה', email:'מייל', shiur:'שיעור', phone:'טלפון' };
+function frMissing(f) {
+  const m = [];
+  if (!f.idNumber) m.push('idNumber');
+  if (!f.birthDate && typeof f.isAdultOverride !== 'boolean') m.push('birthDate');
+  if (!f.email) m.push('email');
+  if (!f.vaad) m.push('shiur');
+  if (!(f.homePhone || f.parentMobile || f.studentMobile || f.mobile)) m.push('phone');
+  return m;
+}
+let _frMissingFilter = '';
+function openFRMissing(filter) {
+  _frMissingFilter = filter || '';
+  const rows = (DB.fundraisers || []).filter(frIsActive).map(f => ({ f, m: frMissing(f) })).filter(x => x.m.length);
+  const counts = {}; rows.forEach(x => x.m.forEach(k => counts[k] = (counts[k] || 0) + 1));
+  document.getElementById('frMissingChips').innerHTML =
+    `<button class="btn ${_frMissingFilter===''?'btn-navy':'btn-outline'} btn-sm" onclick="openFRMissing('')">הכל (${rows.length})</button>` +
+    Object.keys(FR_MISSING_LABELS).map(k => `<button class="btn ${_frMissingFilter===k?'btn-navy':'btn-outline'} btn-sm" onclick="openFRMissing('${k}')">${FR_MISSING_LABELS[k]} (${counts[k]||0})</button>`).join('');
+  const shown = rows.filter(x => !_frMissingFilter || x.m.includes(_frMissingFilter));
+  document.getElementById('frMissingBody').innerHTML = shown.slice(0, 300).map(({ f, m }) =>
+    `<tr style="cursor:pointer" onclick="closeModal('frMissingModal');openFRModal('${f.id}')"><td>${escHtml(f.code||'')}</td><td>${escHtml((f.firstName||'')+' '+(f.lastName||''))}</td><td>${escHtml(f.vaad||'')}</td><td style="font-size:12px;color:var(--danger)">${m.map(k => FR_MISSING_LABELS[k]).join(' · ')}</td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;padding:14px;color:var(--muted)">אין נתונים חסרים 🎉</td></tr>';
+  document.getElementById('frMissingMore').textContent = shown.length > 300 ? `מוצגים 300 מתוך ${shown.length}. סנן לפי שדה כדי לצמצם.` : '';
+  if (!document.getElementById('frMissingModal').classList.contains('open')) openModal('frMissingModal');
 }
 
 function deleteFRById(id) {
@@ -8233,24 +8639,39 @@ const FR_IMP_FIELDS = [
   {key:'code', label:'קוד מתרים'},
   {key:'firstName', label:'שם פרטי'},
   {key:'lastName', label:'שם משפחה'},
-  {key:'idNumber', label:'מספר זהות'},
-  {key:'vaad', label:'שיעור / וועד'},
+  {key:'idNumber', label:'מספר זהות / דרכון'},
+  {key:'idKind', label:'סוג מסמך (ת"ז / דרכון)'},
+  {key:'vaad', label:'שיעור'},
+  {key:'status', label:'סטטוס (פעיל / בוגר / עזב)'},
+  {key:'birthDate', label:'תאריך לידה'},
+  {key:'email', label:'מייל'},
+  {key:'hasScholarship', label:'מלגה (כן / לא)'},
   {key:'homePhone', label:'טלפון בית'},
   {key:'parentMobile', label:'פלאפון הורה'},
   {key:'studentMobile', label:'פלאפון תלמיד'},
   {key:'target', label:'יעד אישי'},
 ];
-const FR_IMP_AUTO = {
-  'קוד':'code','קוד מתרים':'code','code':'code',
-  'שם פרטי':'firstName','first':'firstName','firstname':'firstName',
-  'שם משפחה':'lastName','last':'lastName','lastname':'lastName',
-  'ת"ז':'idNumber','תעודת זהות':'idNumber','id':'idNumber','מספר זהות':'idNumber',
-  'שיעור':'vaad','וועד':'vaad','כיתה':'vaad',
-  'טלפון בית':'homePhone','טלפון':'homePhone','phone':'homePhone',
-  'פלאפון הורה':'parentMobile','נייד הורה':'parentMobile','סלולרי הורה':'parentMobile',
-  'פלאפון תלמיד':'studentMobile','נייד תלמיד':'studentMobile','סלולרי תלמיד':'studentMobile',
-  'יעד':'target','target':'target',
-};
+// header → field; keys are compared without spaces / quotes / punctuation (ת"ז = ת״ז = תז)
+const _frImpNorm = h => String(h||'').toLowerCase().replace(/[\s"'״׳.\-_()]/g, '');
+const FR_IMP_AUTO = (() => {
+  const raw = {
+    code:['קוד','קודמתרים','code'],
+    firstName:['שםפרטי','פרטי','first','firstname'],
+    lastName:['שםמשפחה','משפחה','last','lastname'],
+    idNumber:['תז','תעודתזהות','מספרזהות','זהות','id','מספרתז','דרכון','מספרדרכון','תזדרכון'],
+    idKind:['סוגמסמך','סוגזיהוי','סוגתז'],
+    vaad:['שיעור','וועד','כיתה','shiur'],
+    status:['סטטוס','מצב','status'],
+    birthDate:['תאריךלידה','תלידה','לידה','birth','birthdate','dob','תאריךהלידה'],
+    email:['מייל','אימייל','דואל','email','emailaddress','כתובתמייל','כתובתדואל'],
+    hasScholarship:['מלגה','מקבלמלגה','מלגאי','scholarship'],
+    homePhone:['טלפוןבית','טלפון','phone','טלבית'],
+    parentMobile:['פלאפוןהורה','ניידהורה','סלולרההורה','סלולריהורה','נייד','פלאפוןאבא','ניידאבא'],
+    studentMobile:['פלאפוןתלמיד','ניידתלמיד','סלולרתלמיד','סלולריתלמיד'],
+    target:['יעד','target','יעדאישי'],
+  };
+  const m = {}; Object.keys(raw).forEach(k => raw[k].forEach(h => { m[_frImpNorm(h)] = k; })); return m;
+})();
 function openFRImportModal() {
   if (!can('admin')) { toast('אין הרשאה'); return; }
   frImpReset();
@@ -8287,7 +8708,7 @@ function frImpLoadFile(input) {
       // Build mapper
       const tbody = document.getElementById('frImpMapperBody');
       tbody.innerHTML = frImpHeaders.map(h => {
-        const autoKey = FR_IMP_AUTO[h] || FR_IMP_AUTO[h.toLowerCase()] || '';
+        const autoKey = FR_IMP_AUTO[_frImpNorm(h)] || '';
         const opts = FR_IMP_FIELDS.map(f => `<option value="${f.key}"${f.key===autoKey?' selected':''}>${f.label}</option>`).join('');
         return `<tr style="border-bottom:1px solid var(--border)">
           <td style="padding:6px 10px;font-weight:600">${escHtml(h)}</td>
@@ -8302,49 +8723,104 @@ function frImpLoadFile(input) {
   };
   reader.readAsArrayBuffer(file);
 }
+function _frImpBool(v) { return /^(כן|yes|true|1|v|✓|✔|יש|מלגאי|y)$/i.test(String(v||'').trim()); }
+function _frImpStatus(v) {
+  v = String(v||'').trim();
+  if (!v) return '';
+  if (/^פעיל/.test(v)) return 'פעיל';
+  if (/בוגר/.test(v)) return 'בוגר';
+  if (/עזב|עוזב|הפסיק|לא פעיל/.test(v)) return 'עזב';
+  return '';
+}
+const _frNameKey = (a, b) => ((a||'') + ' ' + (b||'')).replace(/["'״׳]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 function frImpDoImport() {
+  if (!needRole('import', 'לייבא נתונים')) return;
   // Build mapping col→field
   const mapping = {};
   document.querySelectorAll('#frImpMapperBody select').forEach(sel => {
     if (sel.value) mapping[sel.dataset.col] = sel.value;
   });
-  if (!Object.values(mapping).some(v => v==='firstName' || v==='lastName')) {
-    document.getElementById('frImpMapWarn').textContent = 'יש לשייך לפחות שם פרטי או שם משפחה';
+  const mapped = Object.values(mapping);
+  if (!mapped.some(v => ['firstName','lastName','idNumber','code'].includes(v))) {
+    document.getElementById('frImpMapWarn').textContent = 'יש לשייך לפחות שם, מספר זהות או קוד';
     return;
   }
   document.getElementById('frImpMapWarn').textContent = '';
-  let added=0, skipped=0, dupWarnings=[];
+  const snapshot = JSON.parse(JSON.stringify(DB.fundraisers));
+  const ac = activeCampaign();
+  // Lookup tables for update-by-identity (ת"ז first, then code, then — for rows that carry a ת"ז — an unambiguous name)
+  const byId = new Map(), byCode = new Map(), byName = new Map();
+  const index = f => {
+    if (f.idNumber) byId.set(normStudentId(f.idNumber, f.idKind||'id'), f);
+    if (f.code) byCode.set(f.code, f);
+    const k = _frNameKey(f.firstName, f.lastName); if (!byName.has(k)) byName.set(k, []); byName.get(k).push(f);
+  };
+  DB.fundraisers.forEach(index);
+  let added=0, updated=0, skipped=0; const ambiguous=[], dupWarnings=[];
   frImpRows.forEach(row => {
     const obj = {};
     frImpHeaders.forEach(h => {
       if (!mapping[h]) return;
-      const v = String(row[h]||'').trim(); if (!v) return;
+      const v = String(row[h]==null?'':row[h]).trim(); if (!v) return;
       obj[mapping[h]] = obj[mapping[h]] ? obj[mapping[h]] + ' ' + v : v; // multiple columns → one field
     });
+    // normalise
+    const idKind = /דרכון|passport/i.test(obj.idKind||'') ? 'passport' : (obj.idKind ? 'id' : (/[^\d\s]/.test(obj.idNumber||'') ? 'passport' : 'id'));
+    const idNumber = normStudentId(obj.idNumber, idKind);
+    const vaad = obj.vaad ? normShiur(obj.vaad) : '';
+    const status = _frImpStatus(obj.status);
+    const birthDate = obj.birthDate ? parseImportDate(obj.birthDate) : '';
+    const email = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((obj.email||'').toLowerCase()) ? obj.email.toLowerCase() : '';
+    const hasName = !!(obj.firstName || obj.lastName);
+    // find the existing record
+    let target = idNumber ? byId.get(idNumber) : null;
+    if (!target && obj.code) target = byCode.get(obj.code);
+    if (!target && idNumber && hasName) {
+      let cands = (byName.get(_frNameKey(obj.firstName, obj.lastName)) || []).filter(f => !f.idNumber);
+      if (cands.length > 1 && vaad) cands = cands.filter(f => f.vaad === vaad);
+      if (cands.length === 1) target = cands[0];
+      else if (cands.length > 1) { ambiguous.push((obj.firstName||'') + ' ' + (obj.lastName||'')); return; }
+    }
+    const fields = {
+      ...(hasName ? { firstName: obj.firstName||'', lastName: obj.lastName||'' } : {}),
+      ...(idNumber ? { idNumber, idKind } : {}),
+      ...(vaad ? { vaad } : {}), ...(status ? { status } : {}),
+      ...(birthDate ? { birthDate } : {}), ...(email ? { email } : {}),
+      ...(obj.hasScholarship ? { hasScholarship: _frImpBool(obj.hasScholarship) } : {}),
+      ...(obj.homePhone ? { homePhone: obj.homePhone } : {}),
+      ...(obj.parentMobile ? { parentMobile: obj.parentMobile } : {}),
+      ...(obj.studentMobile ? { studentMobile: obj.studentMobile } : {}),
+    };
+    const tgt = parseImportAmount(obj.target);
+    if (target) {                       // update: only non-empty cells overwrite, nothing is ever blanked
+      Object.assign(target, fields);
+      if (tgt > 0) { target.target = tgt; target.campaignTargets = {...(target.campaignTargets||{}), ...(ac?.id ? {[ac.id]: tgt} : {})}; }
+      if (idNumber) byId.set(idNumber, target);
+      updated++; return;
+    }
     if (!obj.firstName && !obj.lastName) { skipped++; return; }
-    // Code: use mapped code or generate
+    // new student
     let code = obj.code || '';
-    if (code && DB.fundraisers.find(f => f.code === code)) { code = ''; }
-    if (!code) { code = genFRCode(); while(DB.fundraisers.find(f=>f.code===code)) code=genFRCode(); }
-    // Duplicate check: idNumber + cross-field phones
-    const dupResult = checkFRDuplicates({...obj, code}, null);
+    if (code && byCode.has(code)) { code = ''; }
+    if (!code) { code = genFRCode(); while(byCode.has(code)) code=genFRCode(); }
+    const dupResult = checkFRDuplicates({...obj, idNumber: '', code}, null);
     if (dupResult) dupWarnings.push(dupResult);
-    DB.fundraisers.push({
+    const rec = {
       id: 'FR'+Date.now()+Math.random(),
-      code,
-      firstName: obj.firstName||'', lastName: obj.lastName||'',
-      idNumber: obj.idNumber||'', vaad: obj.vaad||'',
-      homePhone: obj.homePhone||'', parentMobile: obj.parentMobile||'',
-      studentMobile: obj.studentMobile||'',
-      availPhone: 'parentMobile',
-      target: parseImportAmount(obj.target),
-      campaignTargets: {},
-    });
+      code, firstName: '', lastName: '', idNumber: '', idKind: 'id', vaad: '',
+      status: 'פעיל', birthDate: '', email: '', hasScholarship: false, isAdultOverride: null,
+      homePhone: '', parentMobile: '', studentMobile: '',
+      availPhone: 'parentMobile', target: tgt, campaignTargets: {},
+      ...fields,
+    };
+    DB.fundraisers.push(rec); index(rec);
     added++;
   });
+  auditLog('import', `ייבוא מתרימים: ${added} חדשים, ${updated} עודכנו${ambiguous.length ? ', ' + ambiguous.length + ' לא ברורים' : ''}`, {type:'fundraisers',action:'delete',snapshot});
   saveDB(); closeModal('frImportModal'); renderFRList();
-  toast('יובאו ' + added + ' מתרימים' + (skipped?' | '+skipped+' דולגו':''));
-  if (dupWarnings.length) showDuplicateToast('⚠️ ' + dupWarnings.length + ' כפילויות אפשריות יובאו');
+  toast(`יובאו ${added} חדשים · עודכנו ${updated}` + (skipped?' · '+skipped+' דולגו':''));
+  if (ambiguous.length) showDuplicateToast('⚠️ ' + ambiguous.length + ' שורות לא עודכנו (שם זהה למספר תלמידים): ' + ambiguous.slice(0, 5).join(', '));
+  else if (dupWarnings.length) showDuplicateToast('⚠️ ' + dupWarnings.length + ' כפילויות אפשריות יובאו');
 }
 
 // ── Duplicate detection for fundraisers ──
@@ -8567,7 +9043,7 @@ function renderGrpUnassigned() {
   if (!host) return;
   const scoped = DB.groups.filter(g => !_grpSelDate || g.fundraisingDateId === _grpSelDate);
   const assignedFR = new Set(); scoped.forEach(g => (g.memberIds||[]).forEach(m => assignedFR.add(m)));
-  const freeFR = (DB.fundraisers||[]).filter(f => !assignedFR.has(f.id));
+  const freeFR = (DB.fundraisers||[]).filter(f => frIsActive(f) && !assignedFR.has(f.id));
   const assignedRoutes = new Set(); (DB.groups||[]).forEach(g => (g.routeIds||[]).forEach(r => assignedRoutes.add(r)));
   const freeRoutes = (DB.routes||[]).filter(r => !assignedRoutes.has(r.id));
 
@@ -8712,7 +9188,7 @@ function renderGrpMembers() {
 function searchFRforGroup() {
   const q = document.getElementById('grp_member_search').value.trim().toLowerCase();
   const res = q ? DB.fundraisers.filter(f =>
-    !grpTempMembers.includes(f.id) &&
+    frIsActive(f) && !grpTempMembers.includes(f.id) &&
     (((f.firstName||'')+(f.lastName||'')).toLowerCase().includes(q) || (f.code||'').includes(q))
   ).slice(0,8) : [];
   document.getElementById('grp_member_results').innerHTML = res.map(f =>
@@ -13017,8 +13493,8 @@ function quickExcelExport(context) {
       parseFloat(r.amount||0), r.method||'', r._campName||'', r._frLabel||'', r.notes||''
     ]));
   } else if(context==='fundraisers'){
-    data=[['קוד','שם פרטי','שם משפחה','ת"ז','וועד','טלפון בית','נייד הורה','נייד תלמיד','יעד (₪)']];
-    (DB.fundraisers||[]).forEach(fr=>data.push([fr.code||'',fr.firstName||'',fr.lastName||'',fr.idNumber||'',fr.vaad||'',fr.homePhone||'',fr.parentMobile||fr.mobile||'',fr.studentMobile||'',fr.target||'']));
+    data=[['קוד','שם פרטי','שם משפחה','ת"ז / דרכון','סוג מסמך','שיעור','סטטוס','תאריך לידה','מייל','מלגה','טלפון בית','נייד הורה','נייד תלמיד','יעד (₪)']];
+    (DB.fundraisers||[]).forEach(fr=>data.push([fr.code||'',fr.firstName||'',fr.lastName||'',fr.idNumber||'',fr.idKind==='passport'?'דרכון':'ת"ז',fr.vaad||'',frStatus(fr),fr.birthDate||'',fr.email||'',fr.hasScholarship?'כן':'',fr.homePhone||'',fr.parentMobile||fr.mobile||'',fr.studentMobile||'',fr.target||'']));
   }
   if(!data.length||data.length<2){toastWarn('אין נתונים לייצוא'); return;}
   if(typeof XLSX==='undefined'){toastWarn('ספריית Excel לא טעונה'); return;}
