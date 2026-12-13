@@ -5,7 +5,8 @@ begin
   if cond is true then raise notice 'PASS %', name; else raise exception 'FAIL %', name; end if;
 end $$;
 select t5.ok('settings has the new e-mail/scholarship columns with defaults',
-  (select email_subject <> '' and email_body_student like '%{{שם_פרטי}}%' and email_body_other <> '' and email_signature <> '' and scholarship_text <> '' from public.cert_settings));
+  (select email_subject <> '' and email_body_student like '%{{שם_פרטי}}%' and email_body_other <> '' and email_signature <> '' and no_scholarship_text <> '' and body_align = 'center' and letterhead_top = 170 and letterhead_bottom = 110 from public.cert_settings));
+select t5.ok('the bank/arnona/general wordings carry the scholarship sentence', (select count(*) = 3 from public.certificate_types where uses_scholarship_text and code in ('bank','arnona_alef','student_general') and template_html like '%{{טקסט_מלגה}}%') and (select uses_scholarship_text from public.certificate_types where code = 'arnona'));
 select t5.ok('every seeded type has a draft wording', (select count(*) = 0 from public.certificate_types where template_html is null));
 select t5.ok('drafts only use known variables', (
   select count(*) = 0 from (

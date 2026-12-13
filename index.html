@@ -2208,7 +2208,7 @@ tr:hover td { background: var(--primary-bg) }
         <label class="form-label" for="ct_tpl">נוסח האישור</label>
         <div id="ct_vars" style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px"></div>
         <textarea class="form-control" id="ct_tpl" rows="14" oninput="certPreviewSoon()" style="font-family:inherit;line-height:1.6"></textarea>
-        <div style="font-size:11px;color:var(--muted);margin-top:4px">שורה שמתחילה ב-# = כותרת ממורכזת · שורה ריקה = מעבר פסקה · משתנים בצורה {{שם}}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px">שורה שמתחילה ב-<b dir="ltr"># </b> = כותרת מודגשת עם קו תחתון · ב-<b dir="ltr">_ </b> = שורה עם קו תחתון · שורה ריקה = רווח · משתנים בצורה {{שם}}</div>
       </div>
       <div>
         <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap">
@@ -8398,13 +8398,16 @@ const CERT_SET_FIELDS = [
   ['sender_name', 'שם השולח (גם כותרת המכתב)', 'text'], ['office_email', 'מייל המשרד', 'email'], ['alert_email', 'מייל להתראות (מכסה/תקלות)', 'email'],
   ['daily_limit_per_student', 'מכסה יומית לתלמיד', 'number'], ['provider_daily_limit', 'מכסת מיילים יומית של הספק', 'number'],
   ['school_year_override', 'דריסת שנת לימודים (ריק = אוטומטי, למשל תשפ״ז)', 'text'],
-  ['letterhead_footer', 'כותרת תחתונה במכתב (פרטי העמותה)', 'textarea'], ['scholarship_text', 'משפט מלגה', 'textarea'],
+  ['letterhead_top', 'נייר מכתבים: מרווח עליון עד השורה הראשונה (נק׳)', 'number'], ['letterhead_bottom', 'נייר מכתבים: מרווח תחתון פנוי (נק׳)', 'number'],
+  ['body_align', 'יישור הטקסט', 'align'], ['letterhead_footer', 'כותרת תחתונה (רק כשאין נייר מכתבים מלא)', 'textarea'],
+  ['no_scholarship_text', 'משפט לתלמיד בלי מלגה (במשתנה {{טקסט_מלגה}})', 'textarea'], ['scholarship_text', 'משפט לתלמיד עם מלגה (ריק = לא מדפיסים כלום)', 'textarea'],
   ['email_subject', 'נושא המייל', 'text'], ['email_body_student', 'גוף המייל — לתלמיד', 'textarea'], ['email_body_other', 'גוף המייל — למשרד / כתובת אחרת', 'textarea'], ['email_signature', 'חתימת המייל', 'textarea'],
 ];
 function renderCertSettings() {
   const s = _ce.settings || {};
   const f = CERT_SET_FIELDS.map(([k, l, ty]) => `<div class="fg" style="${ty === 'textarea' ? 'grid-column:1/-1' : ''}"><label class="form-label" for="cs_${k}">${escHtml(l)}</label>${
     ty === 'textarea' ? `<textarea class="form-control" id="cs_${k}" rows="3">${escHtml(s[k] == null ? '' : s[k])}</textarea>`
+      : ty === 'align' ? `<select class="form-control" id="cs_${k}"><option value="center" ${s[k] !== 'right' ? 'selected' : ''}>ממורכז</option><option value="right" ${s[k] === 'right' ? 'selected' : ''}>לימין</option></select>`
       : `<input class="form-control" id="cs_${k}" type="${ty}" ${ty === 'email' ? 'dir="ltr"' : ''} value="${escHtml(s[k] == null ? '' : s[k])}">`}</div>`).join('');
   const file = (k, l) => `<div class="fg"><label class="form-label" for="cs_file_${k}">${l}</label><input type="file" id="cs_file_${k}" accept="image/png,image/jpeg" onchange="certUpload('${k}',this)">
       <div style="font-size:11px;color:var(--muted)" id="cs_cur_${k}">${s[k + '_path'] ? 'קיים: ' + escHtml(s[k + '_path']) : 'לא הועלה'}</div></div>`;
@@ -8413,7 +8416,8 @@ function renderCertSettings() {
     <div style="display:flex;gap:18px;flex-wrap:wrap;margin:8px 0"><label><input type="checkbox" id="cs_require_active_status" ${s.require_active_status !== false ? 'checked' : ''}> רק תלמיד בסטטוס "פעיל" זכאי</label>
       <label><input type="checkbox" id="cs_phone_match_required" ${s.phone_match_required ? 'checked' : ''}> בערוץ הטלפון: הטלפון המתקשר חייב להתאים לתלמיד</label></div>
     <h4 style="margin:12px 0 6px">נייר מכתבים (PNG / JPG, עד 2MB)</h4>
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">${file('logo', 'לוגו')}${file('signature', 'חתימה')}${file('stamp', 'חותמת')}</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:6px">נייר מכתבים = תמונה של עמוד שלם (לוגו, מסגרת וכותרת תחתונה כבר מודפסים עליה). החתימה והחותמת מודפסות במרכז, מתחת לשורת הסיום.</div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">${file('letterhead', 'נייר מכתבים (עמוד מלא)')}${file('signature', 'חתימה (+חותמת)')}${file('stamp', 'חותמת נפרדת (לא חובה)')}</div>
     <button class="btn btn-navy" onclick="saveCertSettings()" style="margin-top:10px">שמור הגדרות</button> <span id="cs_msg" role="status" style="font-size:13px"></span></div>`;
 }
 async function saveCertSettings() {
@@ -8421,7 +8425,7 @@ async function saveCertSettings() {
   const o = {};
   for (const [k, , ty] of CERT_SET_FIELDS) {
     const v = document.getElementById('cs_' + k).value;
-    o[k] = ty === 'number' ? (v === '' ? null : Math.max(0, parseInt(v, 10) || 0)) : (v.trim() === '' && ['office_email', 'alert_email', 'school_year_override'].includes(k) ? null : v);
+    o[k] = ty === 'align' ? (v === 'right' ? 'right' : 'center') : ty === 'number' ? (v === '' ? (k === 'letterhead_top' ? 170 : k === 'letterhead_bottom' ? 110 : null) : Math.max(0, parseInt(v, 10) || 0)) : (v.trim() === '' && ['office_email', 'alert_email', 'school_year_override'].includes(k) ? null : v);
   }
   o.require_active_status = document.getElementById('cs_require_active_status').checked;
   o.phone_match_required = document.getElementById('cs_phone_match_required').checked;

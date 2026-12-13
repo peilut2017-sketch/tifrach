@@ -172,12 +172,12 @@ window.supabase = { createClient: () => {
     ok('invalid e-mail refused', S.updates.length === nUp, '');
     document.getElementById('cs_alert_email').value = 'al@x.org'; await saveCertSettings();
     const su = S.updates.filter(u => u.t === 'cert_settings').pop();
-    ok('settings saved (empty e-mail → null, numbers parsed)', su && su.p.office_email === null && su.p.daily_limit_per_student === 3 && su.p.alert_email === 'al@x.org' && su.p.require_active_status === true, su);
+    ok('settings saved (empty e-mail → null, numbers parsed)', su && su.p.office_email === null && su.p.daily_limit_per_student === 3 && su.p.alert_email === 'al@x.org' && su.p.require_active_status === true && su.p.letterhead_top === 170 && su.p.body_align === 'center', su);
     const f = new File(['x'], 'a.gif', { type: 'image/gif' }); const dt = new DataTransfer(); dt.items.add(f);
-    const inp = document.getElementById('cs_file_logo'); inp.files = dt.files; await certUpload('logo', inp);
+    const inp = document.getElementById('cs_file_letterhead'); inp.files = dt.files; await certUpload('letterhead', inp);
     ok('only PNG/JPG accepted for the letterhead', S.uploads.length === 0, S.uploads);
-    const png = new File([new Uint8Array(10)], 'l.png', { type: 'image/png' }); const dt2 = new DataTransfer(); dt2.items.add(png); inp.files = dt2.files; await certUpload('logo', inp);
-    ok('logo uploaded to the letterhead bucket and its path saved', S.uploads[0] && S.uploads[0].b === 'letterhead' && S.uploads[0].p === 'logo.png' && S.updates.some(u => u.t === 'cert_settings' && u.p.logo_path === 'logo.png'), S);
+    const png = new File([new Uint8Array(10)], 'l.png', { type: 'image/png' }); const dt2 = new DataTransfer(); dt2.items.add(png); inp.files = dt2.files; await certUpload('letterhead', inp);
+    ok('letterhead uploaded to the letterhead bucket and its path saved', S.uploads[0] && S.uploads[0].b === 'letterhead' && S.uploads[0].p === 'letterhead.png' && S.updates.some(u => u.t === 'cert_settings' && u.p.letterhead_path === 'letterhead.png'), S);
 
     // 6. roles
     setRole('editor'); _ce.tab = 'types'; await renderCertsPage();

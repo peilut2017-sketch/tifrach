@@ -41,8 +41,9 @@ export function buildVars(student, settings = {}, now = new Date(), opts = {}) {
     'תאריך': formatHebrewDate(now),
     'שנה_עברית': sy.label,
     'שנה_לועזית': String(sy.gregEnd),
-    'שנה_קודמת': sy.prevLabel,
-    'שנתיים_אחורה': sy.twoBackLabel,
+    // Gregorian years, as printed on the arnona certificates: last year and two years back (relative to the school year's end year)
+    'שנה_קודמת': String(sy.gregEnd - 1),
+    'שנתיים_אחורה': String(sy.gregEnd - 2),
     'שנת_תחילת': String(sy.gregStart),
     'שם_האב': opts.fatherName || '',
     'תאריך_לידה_עברי': student.birthDateHeb || hebrewDateFromIso(student.birthDate),
@@ -51,7 +52,8 @@ export function buildVars(student, settings = {}, now = new Date(), opts = {}) {
     'מקום_לימודים_קודם': student.previousSchool || '',
     'שם_המוסד': settings.orgName || '',
     // the scholarship sentence is printed only for types that allow it AND for students who have one
-    'טקסט_מלגה': opts.usesScholarshipText && student.hasScholarship ? (settings.scholarshipText || '') : '',
+    // the scholarship sentence only for types that carry it: "…ולא מקבל מאתנו מלגת לימודים" (no scholarship) / an optional sentence for those who have one
+    'טקסט_מלגה': opts.usesScholarshipText ? (student.hasScholarship ? (settings.scholarshipText || '') : (settings.noScholarshipText || '')) : '',
     'שם_אישור': opts.certName || '',
   };
   // optional-by-nature variables are not "missing data"

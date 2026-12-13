@@ -26,7 +26,7 @@ const TYPE_BANK = { id: 'T-bank', code: 'bank', name: 'אישור לבנק', act
 const TYPE_ARN = { id: 'T-arn', code: 'arnona', name: 'אישור לארנונה', active: true, min_age: 18, allowed_shiurim: ['ב', 'ג'], blocked_for_scholarship: false, uses_scholarship_text: false, template_html: 'ארנונה {{שם}}' };
 const TYPE_NOSCH = { id: 'T-ns', code: 'noschol', name: 'ללא מלגה', active: true, blocked_for_scholarship: true, allowed_shiurim: [], template_html: 'x {{שם}}' };
 const settings = { office_email: 'office@example.org', sender_name: 'עזר תורה', daily_limit_per_student: 2, require_active_status: true, phone_match_required: false,
-  provider_daily_limit: 100, alert_email: 'alert@example.org', scholarship_text: 'מקבל מלגה.', letterhead_footer: 'כותרת תחתונה',
+  provider_daily_limit: 100, alert_email: 'alert@example.org', scholarship_text: 'מקבל מלגה.', no_scholarship_text: 'ולא מקבל מלגה.', body_align: 'center', letterhead_top: 170, letterhead_bottom: 110, letterhead_footer: 'כותרת תחתונה',
   email_subject: '{{שם_אישור}} – {{שם_המוסד}}', email_body_student: 'שלום {{שם_פרטי}} {{שם_משפחה}},\n\nמצורף {{שם_אישור}}.', email_body_other: 'מצורף {{שם_אישור}} עבור {{שם}}.', email_signature: 'בברכה,\nהמשרד' };
 const stu = (o) => ({ student_id: 'S1', id_number: '012345678', id_kind: 'id', first_name: 'יוסף', last_name: 'כהן', shiur: 'ג', status: 'פעיל', birth_date: '2000-01-01', email: 'yosef@example.com', phones: ['0501234567'], has_scholarship: true, ...o });
 const blob = { donors: [{ id: 'D1', firstName: 'אברהם', lastName: 'כהן', affils: ['הורה תלמיד'], relations: [{ donorId: 'fr_S1', type: 'בן' }] }, { id: 'D2', firstName: 'דוד', affils: ['מכר'], relations: [{ donorId: 'fr_S1', type: 'בן' }] }] };
@@ -65,8 +65,20 @@ await t('PDF text is correct: father from the linked parent donor, scholarship s
   const p = await svc.preview({ typeCode: 'bank', studentId: 'S1' });
   assert.ok(p.text.includes('כהן יוסף')); assert.ok(p.text.includes('ת.ז. 012345678')); assert.ok(p.text.includes('מקבל מלגה.')); assert.ok(p.text.includes('אב: אברהם'));
   const p2 = await svc.preview({ typeCode: 'bank', studentId: 'S3' });
-  assert.ok(!p2.text.includes('מקבל מלגה.')); assert.ok(p2.text.includes('דרכון AB123'));
+  assert.ok(!p2.text.includes('\nמקבל מלגה.')); assert.ok(p2.text.includes('ולא מקבל מלגה.')); assert.ok(p2.text.includes('דרכון AB123'));
   assert.ok(!/\n{3,}/.test(p.text), 'no stacked blank lines');
+});
+const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+await t('PDF with a full-page letterhead, centred underlined lines, signature and stamp', async () => {
+  const pdf = await import('./.cert-build/pdf.mjs'); const f = fd.loadFonts();
+  const body = '{{x}}'.replace('{{x}}', 'כ״ג כסלו תשפ״ז\n\n# אישור\n\nהננו מאשרים בזאת כי התלמיד\n_ כהן יוסף ת.ז. 012345678\nלומד בישיבתנו בשנה"ל תשפ״ז 2027\n\nבברכה,\nהמזכירות');
+  const plain = await pdf.renderCertificatePdf({ body, fonts: f, orgName: 'x' });
+  const withBg = await pdf.renderCertificatePdf({ body, fonts: f, background: PNG1, signature: PNG1, stamp: PNG1, align: 'center', topMargin: 170, bottomMargin: 110 });
+  assert.equal(Buffer.from(withBg.bytes).subarray(0, 5).toString(), '%PDF-'); assert.equal(withBg.truncated, false);
+  assert.ok(withBg.bytes.length > 3000 && plain.bytes.length > 3000);
+  const bad = await pdf.renderCertificatePdf({ body, fonts: f, background: Buffer.from('not an image') });
+  assert.equal(Buffer.from(bad.bytes).subarray(0, 5).toString(), '%PDF-', 'a corrupt letterhead must not break the certificate');
+  const tall = await pdf.renderCertificatePdf({ body: 'שורה\n'.repeat(60), fonts: f, background: PNG1, topMargin: 170, bottomMargin: 110 }); assert.equal(tall.truncated, true);
 });
 await t('fatherNameFromBlob prefers a parent donor with relation "בן"; ignores non-parents', () => {
   assert.equal(fatherNameFromBlob(blob, 'S1'), 'אברהם'); assert.equal(fatherNameFromBlob(blob, 'NOPE'), ''); assert.equal(fatherNameFromBlob(null, 'S1'), '');

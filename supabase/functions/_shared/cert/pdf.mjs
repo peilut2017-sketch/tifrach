@@ -1,6 +1,7 @@
 // Server-side certificate PDF: A4, embedded Hebrew font (Heebo, OFL), full RTL, letterhead images from Storage.
 // Template body format (plain text, after {{variables}} are filled):
-//   "# text"   → centred bold heading        blank line → paragraph gap        anything else → right-aligned paragraph
+//   "# text" → centred bold underlined heading · "_ text" → underlined line · blank line → paragraph gap · other → paragraph
+//   (centred by default, like the office's printed certificates; settings can switch to right-aligned)
 import { PDFDocument, rgb } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { cleanText, visualRuns, runsWidth, wrapLogical } from './bidi.mjs';
@@ -17,7 +18,10 @@ function fit(img, maxW, maxH) { const k = Math.min(maxW / img.width, maxH / img.
 
 /**
  * @param {object} o
- * @param {string} o.title        document heading (usually the certificate type name)
+ * @param {string} [o.title]      optional heading drawn above the body (the wording normally carries its own "# …" heading)
+ * @param {string} [o.docTitle]   PDF metadata title (the certificate type name)
+ * @param {Uint8Array} [o.background] full-page letterhead image (then no header/footer is drawn); o.topMargin / o.bottomMargin in pt
+ * @param {'center'|'right'} [o.align]
  * @param {string} o.body         rendered template text (plain)
  * @param {string} [o.orgName]    printed under the logo / as the letterhead when there is no logo
  * @param {string} [o.footer]     letterhead footer (association details)
@@ -30,7 +34,7 @@ export async function renderCertificatePdf(o) {
   pdf.registerFontkit(fontkit);
   const regular = await pdf.embedFont(o.fonts.regular, { subset: true });
   const bold = await pdf.embedFont(o.fonts.bold, { subset: true });
-  pdf.setTitle(cleanText(o.title || 'אישור'));
+  pdf.setTitle(cleanText(o.docTitle || o.title || 'אישור'));
   pdf.setProducer('tifrach'); pdf.setCreator('tifrach');
 
   // Drop characters the font can't draw (pdf-lib throws on them) instead of failing the whole certificate.
@@ -50,42 +54,67 @@ export async function renderCertificatePdf(o) {
   const drawCentre = (text, size, font, y, color = ink) => drawRuns(text, size, font, (PW - lineWidth(text, size, font)) / 2, y, color);
 
   // ── letterhead ──
-  let y = PH - 50;
-  const logo = await embedImage(pdf, o.logo);
-  if (logo) { const { w, h } = fit(logo, 170, 80); page.drawImage(logo, { x: (PW - w) / 2, y: y - h, width: w, height: h }); y -= h + 8; }
-  if (o.orgName) { drawCentre(safe(o.orgName), logo ? 12 : 20, bold, y - (logo ? 12 : 20), logo ? grey : ink); y -= logo ? 22 : 34; }
-  page.drawLine({ start: { x: M, y: y - 4 }, end: { x: PW - M, y: y - 4 }, thickness: 0.8, color: line });
-  y -= 34;
+  // Two modes. (1) `background`: a full-page letterhead image (logo, frame, footer already printed on it) – the text is
+  // placed between topMargin and bottomMargin and no header/footer is drawn. (2) no background: a simple built-in header/footer.
+  const bg = await embedImage(pdf, o.background);
+  const align = o.align === 'right' ? 'right' : 'center';
+  let y, minY;
+  if (bg) {
+    page.drawImage(bg, { x: 0, y: 0, width: PW, height: PH });
+    y = PH - (Number(o.topMargin) > 0 ? Number(o.topMargin) : 170);
+    minY = Number(o.bottomMargin) > 0 ? Number(o.bottomMargin) : 110;
+  } else {
+    y = PH - 50;
+    const logo = await embedImage(pdf, o.logo);
+    if (logo) { const { w, h } = fit(logo, 170, 80); page.drawImage(logo, { x: (PW - w) / 2, y: y - h, width: w, height: h }); y -= h + 8; }
+    if (o.orgName) { drawCentre(safe(o.orgName), logo ? 12 : 20, bold, y - (logo ? 12 : 20), logo ? grey : ink); y -= logo ? 22 : 34; }
+    page.drawLine({ start: { x: M, y: y - 4 }, end: { x: PW - M, y: y - 4 }, thickness: 0.8, color: line });
+    y -= 34;
+    minY = 150;
+  }
 
-  // ── title + body ──
+  // ── body ──
+  // Line prefixes:  "# " centred bold heading, underlined   ·   "_ " underlined line   ·   blank line = paragraph gap
   if (o.title) { drawCentre(safe(o.title), 22, bold, y); y -= 38; }
-  const size = 13.5, lh = size * 1.75, minY = 150;
+  const size = Number(o.bodySize) > 0 ? Number(o.bodySize) : (bg ? 16 : 13.5), lh = size * 1.7;
   const lines = [];
   for (const raw of String(o.body || '').replace(/\r/g, '').split('\n')) {
     const head = /^#\s+(.*)$/.exec(raw);
     if (head) { lines.push({ head: true, text: safe(head[1]) }); continue; }
     if (!raw.trim()) { lines.push({ gap: true }); continue; }
-    for (const l of wrapLogical(safe(raw), W, (s) => lineWidth(s, size, regular))) lines.push({ text: l });
+    const und = /^_\s+(.*)$/.exec(raw);
+    for (const l of wrapLogical(safe(und ? und[1] : raw), W, (s) => lineWidth(s, size, regular))) lines.push({ text: l, und: !!und });
   }
+  const underline = (x, yy, w, th = 0.9) => page.drawLine({ start: { x, y: yy - 3 }, end: { x: x + w, y: yy - 3 }, thickness: th, color: ink });
   let truncated = false;
   for (const l of lines) {
-    if (l.gap) { y -= lh * 0.55; continue; }
+    if (l.gap) { y -= lh * 0.6; continue; }
     if (y < minY) { truncated = true; break; } // a certificate is one page; the preview warns about this
-    if (l.head) { drawCentre(l.text, 16, bold, y); y -= lh * 1.1; continue; }
-    drawRtl(l.text, size, regular, PW - M, y); y -= lh;
+    if (l.head) {
+      const hs = size * 1.5, w = lineWidth(l.text, hs, bold);
+      drawCentre(l.text, hs, bold, y); underline((PW - w) / 2, y, w, 1.2); y -= lh * 1.25; continue;
+    }
+    const w = lineWidth(l.text, size, regular), x = align === 'center' ? (PW - w) / 2 : PW - M - w;
+    drawRuns(l.text, size, regular, x, y, ink); if (l.und) underline(x, y, w);
+    y -= lh;
   }
 
-  // ── signature + stamp (bottom left, like on a printed letter) ──
+  // ── signature + stamp: centred under the closing line, like on the printed letter ──
   const sig = await embedImage(pdf, o.signature), stamp = await embedImage(pdf, o.stamp);
-  let sx = M; const sy = 70;
-  if (sig) { const { w, h } = fit(sig, 150, 60); page.drawImage(sig, { x: sx, y: sy + 8, width: w, height: h }); sx += w + 16; }
-  if (stamp) { const { w, h } = fit(stamp, 90, 90); page.drawImage(stamp, { x: sx, y: sy - 4, width: w, height: h }); }
+  const imgs = [sig && fit(sig, 190, 85), stamp && fit(stamp, 100, 85)].map((d, i) => d && { img: i ? stamp : sig, ...d }).filter(Boolean);
+  if (imgs.length) {
+    const tw = imgs.reduce((a, b) => a + b.w, 0) + 14 * (imgs.length - 1), th = Math.max(...imgs.map((i) => i.h));
+    let x = (PW - tw) / 2; const yy = Math.max(y - th + 6, minY - 14);
+    for (const i of imgs) { page.drawImage(i.img, { x, y: yy, width: i.w, height: i.h }); x += i.w + 14; }
+  }
 
-  // ── footer ──
-  page.drawLine({ start: { x: M, y: 58 }, end: { x: PW - M, y: 58 }, thickness: 0.6, color: line });
-  if (o.footer) {
-    const fl = wrapLogical(safe(o.footer), W, (s) => lineWidth(s, 9, regular)).slice(0, 3);
-    fl.forEach((t, i) => drawCentre(t, 9, regular, 44 - i * 12, grey));
+  // ── built-in footer (only without a full-page letterhead) ──
+  if (!bg) {
+    page.drawLine({ start: { x: M, y: 58 }, end: { x: PW - M, y: 58 }, thickness: 0.6, color: line });
+    if (o.footer) {
+      const fl = wrapLogical(safe(o.footer), W, (s) => lineWidth(s, 9, regular)).slice(0, 3);
+      fl.forEach((t, i) => drawCentre(t, 9, regular, 44 - i * 12, grey));
+    }
   }
   return { bytes: await pdf.save(), truncated };
 }

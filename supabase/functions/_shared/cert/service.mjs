@@ -129,17 +129,18 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
     }
     const student = { ...studentFromRow(studentRow), street: studentRow.street, houseNumber: studentRow.house_number, city: studentRow.city,
       neighborhood: studentRow.neighborhood, healthFund: studentRow.health_fund, previousSchool: studentRow.previous_school, birthDateHeb: studentRow.birth_date_heb };
-    const { vars, missing } = buildVars(student, { schoolYearOverride: settings.school_year_override, orgName: settings.sender_name, scholarshipText: settings.scholarship_text },
+    const { vars, missing } = buildVars(student, { schoolYearOverride: settings.school_year_override, orgName: settings.sender_name, scholarshipText: settings.scholarship_text, noScholarshipText: settings.no_scholarship_text },
       now(), { idLabel: idLabel || studentRow.id_kind, fatherName, usesScholarshipText: type.uses_scholarship_text, certName: type.name });
     const { text, unknown } = renderTemplate(tpl, vars, { html: false });
     return { text: tidyText(text), unknown, missing: missing.filter((k) => usedVars(tpl).includes(k)), vars, student };
   }
 
   async function makePdf({ type, doc, settings }) {
-    const [logo, signature, stamp, f] = await Promise.all([
-      loadAsset('letterhead', settings.logo_path), loadAsset('letterhead', settings.signature_path), loadAsset('letterhead', settings.stamp_path), fonts(),
+    const [background, logo, signature, stamp, f] = await Promise.all([
+      loadAsset('letterhead', settings.letterhead_path), loadAsset('letterhead', settings.logo_path), loadAsset('letterhead', settings.signature_path), loadAsset('letterhead', settings.stamp_path), fonts(),
     ]);
-    return renderCertificatePdf({ title: type.name, body: doc.text, orgName: settings.sender_name, footer: settings.letterhead_footer, logo, signature, stamp, fonts: f });
+    return renderCertificatePdf({ docTitle: type.name, body: doc.text, orgName: settings.sender_name, footer: settings.letterhead_footer, background, logo, signature, stamp, fonts: f,
+      align: settings.body_align, topMargin: settings.letterhead_top, bottomMargin: settings.letterhead_bottom });
   }
 
   async function preview({ typeId, typeCode, template, studentId, withPdf, draft }) {
