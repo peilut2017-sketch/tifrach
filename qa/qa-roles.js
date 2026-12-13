@@ -13,10 +13,10 @@ const EDIT_ONLY = ['confirmAddAffil','confirmAddOpt','addCustomExpOption','saveD
   'deleteGroup','openExpenseModal','saveExpense','deleteExpense','openMergeModal','confirmMerge','deleteRel',
   'openAddRelPanel','confirmNewRel','generateSelfServiceToken','approvePendingEdit','rejectPendingEdit',
   'rpGenerate','rpSaveDragOrder','rpDeleteRoute','rpClearAll','openNbhEditor','rpAddNbhRule','rpDelNbhRule',
-  'openNewDonorModal','saveDonor','openQuickDonationModal'];
+  'openNewDonorModal','saveDonor','openQuickDonationModal','saveFR','saveFRandNew','frLinkParent','frUnlinkParent','frAddParentAffil'];
 const ADMIN_ONLY = ['openSettingsModal','saveSettings','saveUsers','openUsersModal','openGeocodeBatchModal',
   'runGeocodeBatch','undoAuditEntry','saveNedarimSettings','saveEmailSettings','saveYemotSettings','saveGmapsKey'];
-const IMPORT_ONLY = ['openImportModal','openNedarimImport','openFRImportModal'];
+const IMPORT_ONLY = ['openImportModal','openNedarimImport','openFRImportModal','frImpDoImport'];
 const EXPORT_ONLY = ['openReportsModal','openLabelsWizard','openSendEmailModal','openIOCenter'];
 
 (async () => {
