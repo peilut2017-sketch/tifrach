@@ -9,8 +9,9 @@ window.supabase = { createClient: () => {
   class Q { constructor(t){ this.t=t; this.op='select'; this.eqs=[]; }
     select(){ return this; } order(k,o){ this.ord=[k,o]; return this; } limit(){ return this; }
     eq(k,v){ this.eqs.push([k,v]); return this; }
+    gte(k,v){ (this.rng=this.rng||[]).push([k,'>=',v]); return this; } lte(k,v){ (this.rng=this.rng||[]).push([k,'<=',v]); return this; } range(a,b){ this.sl=[a,b]; return this; }
     update(p){ this.op='update'; this.p=p; return this; } insert(p){ this.op='insert'; this.p=p; return this; }
-    upsert(p){ this.op='upsert'; this.p=p; return this; } delete(){ this.op='delete'; return this; }
+    upsert(p,o){ this.op='upsert'; this.p=p; this.o=o; (S.upserts=S.upserts||[]).push({ t: this.t, p, o }); return this; } delete(){ this.op='delete'; return this; }
     single(){ this.sg=1; return this; } maybeSingle(){ this.sg=2; return this; }
     then(res, rej){
       const t = S.tables[this.t];
@@ -21,7 +22,7 @@ window.supabase = { createClient: () => {
       else if (this.op !== 'select') r = { data: null, error: null };
       else if (this.t.startsWith('cert') && t === undefined) r = { data: null, error: { message: 'relation does not exist' } };
       else if (this.t === 'app_state') r = { data: null, error: null };
-      else { const rows = (t || []).slice(); r = this.sg ? { data: rows[0] || null, error: null } : { data: rows, error: null }; }
+      else { let rows = (t || []).slice(); (this.rng||[]).forEach(([k,o,v]) => { rows = rows.filter(r => o === '>=' ? new Date(r[k]) >= new Date(v) : new Date(r[k]) <= new Date(v)); }); if (this.sl) rows = rows.slice(this.sl[0], this.sl[1]+1); r = this.sg ? { data: rows[0] || null, error: null } : { data: rows, error: null }; }
       return Promise.resolve(r).then(res, rej);
     } }
   return {
@@ -43,7 +44,9 @@ window.supabase = { createClient: () => {
   const errors = [];
   page.on('pageerror', e => errors.push('PAGEERROR: ' + e.message));
   page.on('dialog', d => d.accept('typed@example.com'));
+  const ivrSrc = await import(require('url').pathToFileURL(__dirname + '/../supabase/functions/_shared/cert/ivr.mjs').href);
   await page.addInitScript(STUB);
+  await page.addInitScript('window.__srvIvr = ' + JSON.stringify({ defaults: ivrSrc.DEFAULT_PARAMS, limits: ivrSrc.PARAM_LIMITS }));
   await page.goto(process.env.QA_URL || 'http://localhost:8123/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1500);
   const out = await page.evaluate(async (serverVars) => {
@@ -65,10 +68,11 @@ window.supabase = { createClient: () => {
       { id: 'T3', code: 'off', name: 'כבוי', active: false, sort_order: 30, ivr_digit: null, min_age: null, allowed_shiurim: [], template_html: '' },
     ];
     const settings = { id: true, sender_name: 'עזר תורה', office_email: 'office@x.org', alert_email: null, daily_limit_per_student: 5, provider_daily_limit: 100, require_active_status: true, phone_match_required: false, scholarship_text: 'מלגה', email_subject: 'נושא', email_body_student: 'שלום', email_body_other: 'מצורף', email_signature: 'בברכה', logo_path: null };
+    const ago = m => new Date(Date.now() - m * 60000).toISOString();
     const log = [
-      { id: 'R1', requested_at: '2026-12-13T10:00:00Z', source: 'web', student_snapshot: { name: '<b>כהן יוסף</b>', shiur: 'ג' }, certificate_type_id: 'T1', status: 'done', delivery_email: 'y@x.com', pdf_path: '2026/R1.pdf', id_number_requested: '*****5678' },
-      { id: 'R2', requested_at: '2026-12-13T11:00:00Z', source: 'phone', student_snapshot: { name: 'לוי דוד', shiur: 'ב' }, certificate_type_id: 'T2', status: 'blocked', block_reason: 'under_age:17<18', delivery_email: null },
-      { id: 'R3', requested_at: '2026-12-13T12:00:00Z', source: 'web', student_snapshot: { name: 'פרץ' }, certificate_type_id: 'T1', status: 'failed', error_message: 'resend 422', delivery_email: 'p@x.com' },
+      { id: 'R1', requested_at: ago(1), email_sent_at: ago(1), source: 'web', student_snapshot: { name: '<b>כהן יוסף</b>', shiur: 'ג' }, certificate_type_id: 'T1', status: 'done', delivery_email: 'y@x.com', pdf_path: '2026/R1.pdf', id_number_requested: '*****5678' },
+      { id: 'R2', requested_at: ago(2), source: 'phone', student_snapshot: { name: 'לוי דוד', shiur: 'ב' }, certificate_type_id: 'T2', status: 'blocked', block_reason: 'under_age:17<18', delivery_email: null },
+      { id: 'R3', requested_at: ago(3), source: 'web', student_snapshot: { name: 'פרץ' }, certificate_type_id: 'T1', status: 'failed', error_message: 'resend 422', delivery_email: 'p@x.com' },
     ];
 
     // 0. missing tables → banner (tables not installed yet)
@@ -157,6 +161,8 @@ window.supabase = { createClient: () => {
     ok('duplicate phone digit explained', /הספרה כבר בשימוש/.test(document.getElementById('toastMsg').textContent), document.getElementById('toastMsg').textContent);
     delete S.errors['certificate_types:insert']; await saveCertType();
     ok('new type inserted with code and a sort order after the last', S.inserts.some(i => i.t === 'certificate_types' && i.p.code === 'new_one' && i.p.sort_order === 40), S.inserts);
+    const up1 = (S.upserts || []).find(u => u.t === 'ivr_prompts' && u.p.some(x => x.key === 'שם_אישור_new_one'));
+    ok('a new type gets its spoken name + menu line, never overwriting existing prompts', up1 && up1.o.ignoreDuplicates === true && up1.p.some(x => x.key === 'שם_אישור_new_one') && up1.p.some(x => x.key === 'תפריט_new_one' && /הקש 1/.test(x.tts_text)), up1);
     const dr = S.calls.filter(x => x.body.action === 'preview' && x.body.draft).length; ok('unsaved type previews through a draft', dr > 0, dr);
     // drag & drop reorder
     _ce.types = types.map(t => ({ ...t })); renderCertTypes();
@@ -179,11 +185,72 @@ window.supabase = { createClient: () => {
     const png = new File([new Uint8Array(10)], 'l.png', { type: 'image/png' }); const dt2 = new DataTransfer(); dt2.items.add(png); inp.files = dt2.files; await certUpload('letterhead', inp);
     ok('letterhead uploaded to the letterhead bucket and its path saved', S.uploads[0] && S.uploads[0].b === 'letterhead' && S.uploads[0].p === 'letterhead.png' && S.updates.some(u => u.t === 'cert_settings' && u.p.letterhead_path === 'letterhead.png'), S);
 
+    // 5b. overview (dashboard)
+    S.tables.certificate_requests.push({ id: 'R0', requested_at: new Date(Date.now() - 40 * 864e5).toISOString(), source: 'web', student_snapshot: { name: '=HYPERLINK("http://evil")', shiur: 'א' }, certificate_type_id: 'T1', status: 'done', delivery_email: 'o@x.com' });
+    DB.fundraisers.forEach(f => { f.status = f.status || 'פעיל'; });
+    switchCertTab('dash'); await wait(200);
+    const dash = document.getElementById('certBody').textContent;
+    ok('dashboard: today/month counts (the 40-day-old request is excluded)', /בקשות היום\s*3/.test(dash) && /בקשות החודש\s*3/.test(dash), dash.slice(0, 200));
+    ok('dashboard: mail quota counter and failures', /1 \/ 100/.test(dash) && /resend 422/.test(dash) && /נכשלו החודש\s*1/.test(dash), dash.slice(0, 300));
+    ok('dashboard: block reason translated', /מתחת לגיל המינימום/.test(dash) && !/17<18/.test(dash), '');
+    ok('dashboard: missing-data chips open the existing list', document.querySelectorAll('#certBody button[onclick^="openFRMissing"]').length >= 5, '');
+    ok('dashboard shows no raw HTML from names', !document.querySelector('#certBody img, #certBody script'), '');
+
+    // 5c. log: date range, type filter, CSV
+    switchCertTab('log'); await wait(150);
+    ok('default range = last 30 days (old request hidden)', document.querySelectorAll('#cl_rows tr').length === 3, document.getElementById('cl_count').textContent);
+    document.getElementById('cl_from').value = _certIsoDate(Date.now() - 60 * 864e5); await renderCertLog(); await wait(100);
+    ok('a wider range loads the older request', document.querySelectorAll('#cl_rows tr').length === 4 && /\=HYPERLINK/.test(document.getElementById('cl_rows').textContent), document.getElementById('cl_count').textContent);
+    ok('the chosen dates survive a refresh', document.getElementById('cl_from').value === _certIsoDate(Date.now() - 60 * 864e5), '');
+    document.getElementById('cl_type').value = 'T2'; certLogFilter();
+    ok('type filter', document.querySelectorAll('#cl_rows tr').length === 1, '');
+    document.getElementById('cl_type').value = '';
+    let blobText = null; const origCreate = URL.createObjectURL; let bom = false; URL.createObjectURL = b => { b.arrayBuffer().then(ab => { const u = new Uint8Array(ab); bom = u[0] === 0xEF && u[1] === 0xBB && u[2] === 0xBF; blobText = new TextDecoder().decode(ab); }); return 'blob:x'; };
+    HTMLAnchorElement.prototype.click = function () { window.__dl = this.download; };
+    certLogCsv(); await wait(100); URL.createObjectURL = origCreate;
+    ok('CSV: BOM, header, one line per row, filename', blobText && bom && /"זמן","מקור"/.test(blobText) && blobText.split('\r\n').length === 5 && window.__dl === 'certificate-requests.csv', blobText && blobText.slice(0, 120));
+    ok('CSV: formula-looking cells are neutralised', /"'=HYPERLINK/.test(blobText) && !/,"=HYPERLINK/.test(blobText), '');
+    ok('CSV: no full ID number', !/012345678/.test(blobText) && /\*\*\*\*\*5678/.test(blobText), '');
+
+    // 5d. phone line: parameters + recordings
+    const srv = window.__srvIvr;
+    ok('client IVR defaults/limits match the server', JSON.stringify(CERT_IVR_DEFAULTS) === JSON.stringify(srv.defaults) && JSON.stringify(CERT_IVR_LIMITS) === JSON.stringify(srv.limits), { c: CERT_IVR_DEFAULTS, s: srv.defaults });
+    S.tables.ivr_prompts = [
+      { key: 'שלום_הקש_מספר', tts_text: 'שלום, הקש מספר', file_path: '/1/001', description: 'פתיחה', sort_order: 10 },
+      { key: 'לא_נמצא', tts_text: 'לא נמצא', file_path: null, description: 'לא נמצא', sort_order: 20 },
+      { key: 'דרכון', tts_text: '<b>דרכון</b>', file_path: '', description: 'דרכון', sort_order: 30 },
+    ];
+    switchCertTab('ivr'); await wait(150);
+    ok('recordings table: counts and states', document.querySelectorAll('#ir_rows tr[data-key]').length === 3 && /הוקלטו 1 מתוך 3/.test(document.getElementById('ir_stat').textContent), document.getElementById('ir_stat').textContent);
+    ok('prompt text is escaped', !document.querySelector('#ir_rows b') && document.querySelectorAll('#ir_rows .ir_tts')[2].value === '<b>דרכון</b>', '');
+    document.getElementById('ir_only').checked = true; renderCertPromptRows();
+    ok('"only unrecorded" filter', document.querySelectorAll('#ir_rows tr[data-key]').length === 2, '');
+    const list = certRecordList();
+    ok('record list = the unrecorded ones, with key and text', /\[לא_נמצא\]/.test(list) && !/שלום_הקש_מספר/.test(list), list);
+    document.getElementById('ir_only').checked = false; renderCertPromptRows();
+    const rowEl = k => document.querySelector(`#ir_rows tr[data-key="${k}"]`);
+    rowEl('לא_נמצא').querySelector('.ir_file').value = '../etc/passwd'; rowEl('דרכון').querySelector('.ir_file').value = '/1/007.wav';
+    const nU = S.updates.length; await saveCertPrompts();
+    const pu = S.updates.slice(nU).filter(u => u.t === 'ivr_prompts');
+    ok('invalid path refused, valid one saved; unchanged rows untouched', pu.length === 1 && pu[0].eqs[0][1] === 'דרכון' && pu[0].p.file_path === '/1/007.wav', pu);
+    ok('empty text refused', (() => { rowEl('לא_נמצא').querySelector('.ir_file').value = ''; rowEl('לא_נמצא').querySelector('.ir_tts').value = '  '; return true; })(), '');
+    const nU2 = S.updates.length; await saveCertPrompts(); ok('nothing saved for an empty text', S.updates.length === nU2, '');
+    document.getElementById('ip_id_timeout').value = '999'; const nU3 = S.updates.length; await saveCertIvrParams();
+    ok('out-of-range parameter refused', S.updates.length === nU3, document.getElementById('ip_msg').textContent);
+    document.getElementById('ip_id_timeout').value = '12'; document.getElementById('ip_mail_keyboard').value = 'Email,Keyboard=1'; document.getElementById('ip_choose_destination').checked = false;
+    await saveCertIvrParams();
+    const ipu = S.updates.filter(u => u.t === 'cert_settings' && u.p.ivr_params).pop();
+    ok('parameters saved: numbers, booleans, separators stripped', ipu && ipu.p.ivr_params.id_timeout === 12 && ipu.p.ivr_params.choose_destination === false && ipu.p.ivr_params.mail_keyboard === 'EmailKeyboard1' && ipu.p.ivr_params.read_display === 'NO', ipu);
+    window.confirm = () => true; await resetCertIvrParams();
+    ok('reset writes the defaults', JSON.stringify(S.updates.filter(u => u.t === 'cert_settings' && u.p.ivr_params).pop().p.ivr_params) === JSON.stringify(srv.defaults), '');
+
     // 6. roles
     setRole('editor'); _ce.tab = 'types'; await renderCertsPage();
     ok('editor: admin tabs hidden and a safe tab is shown', document.querySelector('#certTabs [data-tab="types"]').style.display === 'none' && _ce.tab === 'issue' && !document.getElementById('ce_override'), _ce.tab);
     const n0 = S.updates.length + S.inserts.length; openCertType('T1'); await saveCertSettings(); await saveCertType();
     ok('editor cannot edit rules or settings', S.updates.length + S.inserts.length === n0 && !document.getElementById('certTypeModal').classList.contains('open'), '');
+    const nE = S.updates.length; await saveCertIvrParams(); await saveCertPrompts(); await resetCertIvrParams();
+    ok('editor cannot change phone-line parameters or recordings', S.updates.length === nE && document.querySelector('#certTabs [data-tab="ivr"]').style.display === 'none', '');
     setRole('viewer'); S.calls.length = 0; certPickStudent('FR1'); await certIssue();
     ok('viewer cannot issue', S.calls.filter(x => x.body.action === 'issue').length === 0, '');
     return T;

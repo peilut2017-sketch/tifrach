@@ -1380,8 +1380,10 @@ tr:hover td { background: var(--primary-bg) }
     <h2 style="font-family:'Noto Serif Hebrew',serif;font-size:24px">📜 אישורי תלמיד</h2>
     <div class="toolbar" role="tablist" style="gap:6px;margin:0" id="certTabs">
       <button class="btn btn-sm btn-navy" role="tab" data-tab="issue" onclick="switchCertTab('issue')">הפקת אישור</button>
+      <button class="btn btn-sm btn-outline" role="tab" data-tab="dash" onclick="switchCertTab('dash')">סקירה</button>
       <button class="btn btn-sm btn-outline" role="tab" data-tab="log" onclick="switchCertTab('log')">יומן בקשות</button>
       <button class="btn btn-sm btn-outline" role="tab" data-tab="types" data-admin="1" onclick="switchCertTab('types')">סוגי אישורים ונוסחים</button>
+      <button class="btn btn-sm btn-outline" role="tab" data-tab="ivr" data-admin="1" onclick="switchCertTab('ivr')">☎️ קו טלפוני והקלטות</button>
       <button class="btn btn-sm btn-outline" role="tab" data-tab="settings" data-admin="1" onclick="switchCertTab('settings')">הגדרות</button>
     </div>
   </div>
@@ -2263,7 +2265,7 @@ tr:hover td { background: var(--primary-bg) }
       <div class="table-wrap"><div class="table-scroll"><table><thead><tr><th>קוד</th><th>שם</th><th>שיעור</th><th>חסר</th></tr></thead><tbody id="frMissingBody"></tbody></table></div></div>
       <div id="frMissingMore" style="font-size:12px;color:var(--muted);margin-top:8px"></div>
     </div>
-    <div class="modal-footer"><button class="btn btn-outline btn-sm" onclick="closeModal('frMissingModal')">סגור</button></div>
+    <div class="modal-footer"><button class="btn btn-outline btn-sm" onclick="exportFRMissing()">⬇ ייצוא CSV</button><button class="btn btn-outline btn-sm" onclick="closeModal('frMissingModal')">סגור</button></div>
   </div>
 </div>
 
@@ -8141,7 +8143,7 @@ async function certLoad() {
 async function renderCertsPage() {
   const admin = can('admin');
   document.querySelectorAll('#certTabs [data-admin]').forEach(b => { b.style.display = admin ? '' : 'none'; });
-  if (!admin && (_ce.tab === 'types' || _ce.tab === 'settings')) _ce.tab = 'issue';
+  if (!admin && (_ce.tab === 'types' || _ce.tab === 'settings' || _ce.tab === 'ivr')) _ce.tab = 'issue';
   if (!_ce.loaded) await certLoad();
   const ban = document.getElementById('certBanner');
   ban.innerHTML = _ce.missingTables
@@ -8153,7 +8155,7 @@ function switchCertTab(tab) {
   document.querySelectorAll('#certTabs [data-tab]').forEach(b => {
     const on = b.dataset.tab === tab; b.classList.toggle('btn-navy', on); b.classList.toggle('btn-outline', !on); b.setAttribute('aria-selected', on ? 'true' : 'false');
   });
-  ({ issue: renderCertIssue, log: renderCertLog, types: renderCertTypes, settings: renderCertSettings }[tab] || renderCertIssue)();
+  ({ issue: renderCertIssue, dash: renderCertDash, log: renderCertLog, types: renderCertTypes, ivr: renderCertIvr, settings: renderCertSettings }[tab] || renderCertIssue)();
 }
 
 // ── tab 1: manual production ──
@@ -8247,28 +8249,121 @@ async function certViewPdf(id) {
   if (r.ok && r.url) window.open(r.url, '_blank', 'noopener'); else toastWarn('אין קובץ PDF לבקשה זו');
 }
 
-// ── tab 2: request log ──
-async function renderCertLog() {
+// ── shared helpers for the request tables ──
+// PostgREST returns at most 1000 rows a call, so ranges are read page by page.
+async function certFetchRequests(cols, fromIso, toIso, maxPages) {
+  let all = [];
+  for (let p = 0; p < (maxPages || 5); p++) {
+    let q = _sb.from('certificate_requests').select(cols).order('requested_at', { ascending: false });
+    if (fromIso) q = q.gte('requested_at', fromIso);
+    if (toIso) q = q.lte('requested_at', toIso);
+    const { data, error } = await q.range(p * 1000, p * 1000 + 999);
+    if (error) return { error, rows: all };
+    all = all.concat(data || []);
+    if (!data || data.length < 1000) return { rows: all, truncated: false };
+  }
+  return { rows: all, truncated: true };
+}
+const _certDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const _certIsoDate = (d) => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+/** a CSV cell: quoted, and neutralised against spreadsheet formulas (=, +, -, @ at the start) */
+function csvCell(v) { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; }
+function csvDownload(name, header, rows) {
+  const csv = [header, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+
+// ── tab: overview / dashboard ──
+async function renderCertDash() {
   const host = document.getElementById('certBody');
   host.innerHTML = '<div class="card" style="padding:14px">טוען…</div>';
-  const { data, error } = await _sb.from('certificate_requests').select('*').order('requested_at', { ascending: false }).limit(300);
+  const now = new Date(), today0 = _certDay(now), month0 = new Date(now.getFullYear(), now.getMonth(), 1);
+  const { rows, error, truncated } = await certFetchRequests('id,requested_at,source,status,block_reason,certificate_type_id,error_message,email_sent_at,student_snapshot', month0.toISOString(), null, 5);
+  if (_ce.tab !== 'dash') return;
+  if (error) { host.innerHTML = '<div class="card" style="padding:14px">לא ניתן לטעון את הנתונים.</div>'; return; }
+  const tn = id => (_ce.types.find(t => t.id === id) || {}).name || '—';
+  const inToday = r => new Date(r.requested_at) >= today0;
+  const todayRows = rows.filter(inToday);
+  const cnt = (arr, st) => arr.filter(r => r.status === st).length;
+  const limit = (_ce.settings || {}).provider_daily_limit;
+  const sentToday = rows.filter(r => r.email_sent_at && new Date(r.email_sent_at) >= today0).length;
+  const queue = rows.filter(r => r.status === 'pending' || r.status === 'processing').length;
+  const card = (label, val, sub, warn) => `<div class="card" style="padding:12px 14px;min-width:140px;flex:1;${warn ? 'border-right:4px solid var(--danger)' : ''}"><div style="font-size:12px;color:var(--muted)">${escHtml(label)}</div>
+      <div style="font-size:26px;font-weight:700">${escHtml(String(val))}</div>${sub ? `<div style="font-size:11px;color:var(--muted)">${escHtml(sub)}</div>` : ''}</div>`;
+  const bars = (map, color) => { const e = Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 8), max = Math.max(1, ...e.map(x => x[1]));
+    return e.map(([k, v]) => `<div style="display:flex;align-items:center;gap:8px;margin:3px 0;font-size:13px"><span style="width:200px;flex:none">${escHtml(k)}</span>
+      <div style="flex:1;background:var(--bg2,#eef1f6);border-radius:4px;height:14px"><div style="width:${Math.round(v / max * 100)}%;background:${color};height:14px;border-radius:4px"></div></div><b style="width:36px;text-align:left">${v}</b></div>`).join('') || '<div style="color:var(--muted);font-size:13px">אין נתונים</div>'; };
+  const reasons = {}; rows.filter(r => r.status === 'blocked' || r.status === 'not_found').forEach(r => { const k = r.status === 'not_found' ? 'מספר לא נמצא' : certReasonText(r.block_reason); reasons[k] = (reasons[k] || 0) + 1; });
+  const byType = {}; rows.filter(r => r.status === 'done').forEach(r => { const k = tn(r.certificate_type_id); byType[k] = (byType[k] || 0) + 1; });
+  const bySrc = { web: rows.filter(r => r.source === 'web').length, phone: rows.filter(r => r.source === 'phone').length };
+  const failed = rows.filter(r => r.status === 'failed').slice(0, 6);
+  const act = (DB.fundraisers || []).filter(frIsActive);
+  const miss = {}; act.forEach(f => frMissing(f).forEach(k => miss[k] = (miss[k] || 0) + 1));
+  const ageTypes = _ce.types.filter(t => t.active && t.min_age != null);
+  const noBirth = act.filter(f => frMissing(f).includes('birthDate')).length;
+  host.innerHTML = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      ${card('בקשות היום', todayRows.length, `נשלחו ${cnt(todayRows, 'done')} · נחסמו ${cnt(todayRows, 'blocked') + cnt(todayRows, 'not_found')}`)}
+      ${card('בקשות החודש', rows.length, `נשלחו ${cnt(rows, 'done')}`)}
+      ${card('נכשלו החודש', cnt(rows, 'failed'), 'ניתן לשלוח שוב מהיומן', cnt(rows, 'failed') > 0)}
+      ${card('בתור לשליחה', queue, 'ממתינות / בעיבוד', queue > 20)}
+      ${card('מכסת מיילים היום', limit ? `${sentToday} / ${limit}` : String(sentToday), limit && sentToday >= limit * 0.8 ? 'קרוב לסיום המכסה' : 'נשלחו היום', limit && sentToday >= limit * 0.8)}
+    </div>
+    ${truncated ? '<div style="color:var(--danger);font-size:12px;margin-bottom:8px">מוצגים 5,000 הבקשות האחרונות של החודש בלבד.</div>' : ''}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px">
+      <div class="card" style="padding:14px"><h4 style="margin:0 0 8px">חסימות החודש לפי סיבה</h4>${bars(reasons, 'var(--danger,#c0392b)')}</div>
+      <div class="card" style="padding:14px"><h4 style="margin:0 0 8px">אישורים שנשלחו החודש לפי סוג</h4>${bars(byType, 'var(--navy,#1f3a6e)')}
+        <div style="font-size:12px;color:var(--muted);margin-top:8px">מקור הבקשות: אתר ${bySrc.web} · ☎️ טלפון ${bySrc.phone}</div></div>
+      <div class="card" style="padding:14px"><h4 style="margin:0 0 8px">כשלונות אחרונים</h4>${failed.map(r => `<div style="font-size:13px;margin:4px 0">${escHtml(new Date(r.requested_at).toLocaleString('he-IL'))} · ${escHtml((r.student_snapshot || {}).name || '—')} · ${escHtml(tn(r.certificate_type_id))}
+        <div style="color:var(--danger);font-size:12px">${escHtml(r.error_message || '')}</div></div>`).join('') || '<div style="color:var(--muted);font-size:13px">אין כשלונות 🎉</div>'}</div>
+      <div class="card" style="padding:14px"><h4 style="margin:0 0 8px">נתונים חסרים אצל תלמידים פעילים</h4>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">${Object.keys(FR_MISSING_LABELS).map(k => `<button class="btn btn-outline btn-sm" onclick="openFRMissing('${k}')" ${miss[k] ? '' : 'style="opacity:.6"'}>${FR_MISSING_LABELS[k]} (${miss[k] || 0})</button>`).join('')}</div>
+        ${noBirth && ageTypes.length ? `<div style="font-size:12px;color:var(--danger)">${noBirth} תלמידים בלי תאריך לידה לא יוכלו לקבל: ${escHtml(ageTypes.map(t => t.name).join(', '))} (נדרש גיל מינימום).</div>` : ''}
+        <button class="btn btn-outline btn-sm" style="margin-top:8px" onclick="openFRMissing('')">פתח רשימה מלאה</button></div>
+    </div>`;
+}
+
+// ── tab: request log (date range, filters, CSV) ──
+async function renderCertLog() {
+  const host = document.getElementById('certBody');
+  const prev = { from: (document.getElementById('cl_from') || {}).value, to: (document.getElementById('cl_to') || {}).value };
+  host.innerHTML = '<div class="card" style="padding:14px">טוען…</div>';
+  const now = new Date(), from = prev.from || _certIsoDate(new Date(now.getTime() - 29 * 864e5)), to = prev.to || _certIsoDate(now);
+  const lo = new Date(from + 'T00:00:00'), hi = new Date(to + 'T23:59:59.999');
+  const { rows, error, truncated } = await certFetchRequests('*', lo.toISOString(), hi.toISOString(), 4);
   if (_ce.tab !== 'log') return;   // the user switched tab while this was loading
   if (error) { host.innerHTML = '<div class="card" style="padding:14px">לא ניתן לטעון את היומן.</div>'; return; }
-  _ce.log = data || [];
-  host.innerHTML = `<div class="toolbar" style="gap:8px;margin-bottom:10px;flex-wrap:wrap">
-      <input class="form-control" id="cl_q" placeholder="חיפוש לפי שם…" style="max-width:220px" oninput="certLogFilter()">
+  _ce.log = rows || [];
+  host.innerHTML = `<div class="toolbar" style="gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center">
+      <input class="form-control" id="cl_q" placeholder="חיפוש לפי שם…" style="max-width:180px" oninput="certLogFilter()" aria-label="חיפוש לפי שם">
       <select class="filter-select" id="cl_status" onchange="certLogFilter()" aria-label="סטטוס"><option value="">כל הסטטוסים</option>${Object.keys(CERT_STATUS).map(k => `<option value="${k}">${CERT_STATUS[k]}</option>`).join('')}</select>
       <select class="filter-select" id="cl_src" onchange="certLogFilter()" aria-label="מקור"><option value="">כל המקורות</option><option value="web">אתר</option><option value="phone">טלפון</option></select>
-      <button class="btn btn-outline btn-sm" onclick="renderCertLog()">↻ רענן</button><span id="cl_count" style="font-size:12px;color:var(--muted)"></span></div>
+      <select class="filter-select" id="cl_type" onchange="certLogFilter()" aria-label="סוג אישור"><option value="">כל הסוגים</option>${_ce.types.map(t => `<option value="${escHtml(t.id)}">${escHtml(t.name)}</option>`).join('')}</select>
+      <label style="font-size:12px">מ-<input type="date" class="form-control" id="cl_from" value="${from}" style="display:inline-block;width:150px" onchange="renderCertLog()"></label>
+      <label style="font-size:12px">עד-<input type="date" class="form-control" id="cl_to" value="${to}" style="display:inline-block;width:150px" onchange="renderCertLog()"></label>
+      <button class="btn btn-outline btn-sm" onclick="renderCertLog()">↻ רענן</button>
+      <button class="btn btn-outline btn-sm" id="cl_csv" onclick="certLogCsv()">⬇ ייצוא CSV</button><span id="cl_count" style="font-size:12px;color:var(--muted)"></span></div>
+    ${truncated ? '<div style="color:var(--danger);font-size:12px;margin-bottom:6px">הטווח גדול: מוצגות 4,000 הבקשות האחרונות בטווח. צמצם את התאריכים.</div>' : ''}
     <div class="table-wrap"><div class="table-scroll"><table><thead><tr><th>זמן</th><th>מקור</th><th>תלמיד</th><th>אישור</th><th>סטטוס</th><th>יעד</th><th>הערה</th><th></th></tr></thead><tbody id="cl_rows"></tbody></table></div></div>`;
   certLogFilter();
 }
+function _certLogRows() {
+  const q = ((document.getElementById('cl_q') || {}).value || '').trim(), st = (document.getElementById('cl_status') || {}).value, src = (document.getElementById('cl_src') || {}).value, ty = (document.getElementById('cl_type') || {}).value;
+  return (_ce.log || []).filter(r => (!st || r.status === st) && (!src || r.source === src) && (!ty || r.certificate_type_id === ty) && (!q || ((r.student_snapshot || {}).name || '').includes(q)));
+}
+function certLogCsv() {
+  if (!can('export')) { toast('אין הרשאת ייצוא והדפסה'); return; }
+  const tn = id => (_ce.types.find(t => t.id === id) || {}).name || '';
+  const rows = _certLogRows().map(r => { const sn = r.student_snapshot || {};
+    return [new Date(r.requested_at).toLocaleString('he-IL'), r.source === 'phone' ? 'טלפון' : 'אתר', sn.name || '', sn.shiur || '', r.id_number_requested || '', tn(r.certificate_type_id), CERT_STATUS[r.status] || r.status,
+      r.delivery_email || '', r.status === 'blocked' || r.status === 'not_found' ? certReasonText(r.block_reason) : (r.error_message || ''), r.bypass_reason || '']; });
+  csvDownload('certificate-requests.csv', ['זמן', 'מקור', 'תלמיד', 'שיעור', 'מספר שהוקש (מוסתר)', 'אישור', 'סטטוס', 'יעד', 'הערה', 'סיבת דריסה'], rows);
+}
 function certLogFilter() {
-  const q = ((document.getElementById('cl_q') || {}).value || '').trim(), st = (document.getElementById('cl_status') || {}).value, src = (document.getElementById('cl_src') || {}).value;
   const tn = id => (_ce.types.find(t => t.id === id) || {}).name || '—';
-  const rows = (_ce.log || []).filter(r => (!st || r.status === st) && (!src || r.source === src) && (!q || ((r.student_snapshot || {}).name || '').includes(q)));
+  const rows = _certLogRows();
   document.getElementById('cl_count').textContent = rows.length + ' בקשות';
-  document.getElementById('cl_rows').innerHTML = rows.map(r => {
+  document.getElementById('cl_rows').innerHTML = rows.slice(0, 600).map(r => {
     const snap = r.student_snapshot || {};
     const note = r.status === 'blocked' || r.status === 'not_found' ? certReasonText(r.block_reason) : (r.error_message ? escHtml(r.error_message) : '');
     const canView = !!r.pdf_path, canResend = ['done', 'failed'].includes(r.status);
@@ -8279,6 +8374,7 @@ function certLogFilter() {
       <td style="white-space:nowrap">${canView ? `<button class="btn btn-outline btn-sm" title="צפייה" onclick="certViewPdf('${escHtml(r.id)}')">📄</button>` : ''}
         ${canResend ? `<button class="btn btn-outline btn-sm" title="שליחה חוזרת" onclick="certResend('${escHtml(r.id)}')">✉️</button>` : ''}</td></tr>`;
   }).join('') || '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:18px">אין בקשות</td></tr>';
+  if (rows.length > 600) document.getElementById('cl_count').textContent += ` (מוצגות 600 הראשונות — הייצוא כולל הכול)`;
 }
 async function certResend(id) {
   if (!needRole('edit', 'לשלוח אישורים')) return;
@@ -8390,7 +8486,123 @@ async function saveCertType() {
   const { error } = await q;
   document.getElementById('ct_save').disabled = false;
   if (error) { toastWarn(/ivr_digit|duplicate/.test(error.message || '') ? 'הספרה כבר בשימוש בסוג אחר' : 'השמירה נכשלה: ' + (error.message || '')); return; }
+  // the phone line needs a spoken menu line and name for every type; create them (never overwrite an existing text / recording)
+  const tcode = id ? (_ce.types.find(x => x.id === id) || {}).code : code;
+  if (tcode) {
+    const ps = [{ key: 'שם_אישור_' + tcode, tts_text: name, description: 'שם האישור בהודעת ההצלחה: ' + name, sort_order: 400 }];
+    if (row.ivr_digit != null) ps.push({ key: 'תפריט_' + tcode, tts_text: 'ל' + name + ' הקש ' + row.ivr_digit, description: 'שורת תפריט: ' + name, sort_order: 300 });
+    await _sb.from('ivr_prompts').upsert(ps, { onConflict: 'key', ignoreDuplicates: true });
+  }
   closeModal('certTypeModal'); toast('נשמר'); await certLoad(); renderCertTypes();
+}
+
+// ── tab: phone line (IVR) — parameters + recordings ──
+// Mirrors DEFAULT_PARAMS / PARAM_LIMITS in supabase/functions/_shared/cert/ivr.mjs (the server normalises again; qa-certs checks they match).
+const CERT_IVR_DEFAULTS = { confirm_certificate_choice: false, choose_destination: true, id_min_digits: 5, id_max_digits: 9, id_timeout: 10, mail_timeout: 30, mail_keyboard: 'EmailKeyboard', menu_timeout: 7,
+  read_display: 'NO', read_confirm: 'no', max_id_attempts: 3, max_mail_attempts: 3, max_menu_attempts: 3, max_steps: 60, max_calls_per_phone: 8 };
+const CERT_IVR_LIMITS = { id_min_digits: [1, 12], id_max_digits: [1, 20], id_timeout: [3, 60], mail_timeout: [5, 120], menu_timeout: [3, 60], max_id_attempts: [1, 10], max_mail_attempts: [1, 10], max_menu_attempts: [1, 10], max_steps: [10, 200], max_calls_per_phone: [1, 100] };
+const CERT_IVR_FIELDS = [
+  ['choose_destination', 'לשאול את המתקשר לאן לשלוח', 'bool', 'כבוי = האישור נשלח תמיד למייל התלמיד (ואם אין — למזכירות)'],
+  ['confirm_certificate_choice', 'לבקש אישור אחרי בחירת סוג האישור', 'bool', ''],
+  ['id_min_digits', 'מינימום ספרות בתעודת זהות / דרכון', 'number', ''], ['id_max_digits', 'מקסימום ספרות', 'number', ''],
+  ['id_timeout', 'זמן המתנה להקשת מספר (שניות)', 'number', ''], ['menu_timeout', 'זמן המתנה לבחירה בתפריט (שניות)', 'number', ''], ['mail_timeout', 'זמן המתנה להקשת מייל (שניות)', 'number', ''],
+  ['mail_keyboard', 'סוג מקלדת להקשת מייל', 'text', 'ברירת מחדל EmailKeyboard — ערך שימות המשיח מכירה'],
+  ['read_display', 'פרמטר display של הפקודה read', 'text', 'ברירת מחדל NO (בלי הקראה/תצוגה). אפשר לשנות אחרי בדיקת שיחה'],
+  ['read_confirm', 'פרמטר אישור של הפקודה read', 'text', 'ברירת מחדל no'],
+  ['max_id_attempts', 'ניסיונות להקשת מספר', 'number', ''], ['max_menu_attempts', 'ניסיונות בתפריטים', 'number', ''], ['max_mail_attempts', 'ניסיונות להקשת מייל', 'number', ''],
+  ['max_steps', 'תקרת צעדים לשיחה (הגנה מלולאה)', 'number', ''], ['max_calls_per_phone', 'מקסימום שיחות לאותו טלפון בשעה', 'number', ''],
+];
+async function renderCertIvr() {
+  const host = document.getElementById('certBody');
+  host.innerHTML = '<div class="card" style="padding:14px">טוען…</div>';
+  const { data, error } = await _sb.from('ivr_prompts').select('*').order('sort_order', { ascending: true });
+  if (_ce.tab !== 'ivr') return;
+  if (error) { host.innerHTML = '<div class="card" style="padding:14px">לא ניתן לטעון את ההודעות הקוליות.</div>'; return; }
+  _ce.prompts = data || [];
+  const P = Object.assign({}, CERT_IVR_DEFAULTS, (_ce.settings || {}).ivr_params || {});
+  const fld = ([k, l, ty, help]) => ty === 'bool'
+    ? `<label style="grid-column:1/-1"><input type="checkbox" id="ip_${k}" ${P[k] ? 'checked' : ''}> ${escHtml(l)}${help ? ` <span style="font-size:11px;color:var(--muted)">— ${escHtml(help)}</span>` : ''}</label>`
+    : `<div class="fg"><label class="form-label" for="ip_${k}">${escHtml(l)}</label><input class="form-control" id="ip_${k}" ${ty === 'number' ? `type="number" min="${CERT_IVR_LIMITS[k][0]}" max="${CERT_IVR_LIMITS[k][1]}"` : 'type="text" dir="ltr" maxlength="40"'} value="${escHtml(String(P[k]))}">${help ? `<div style="font-size:11px;color:var(--muted)">${escHtml(help)}</div>` : ''}</div>`;
+  const url = `${SUPABASE_URL}/functions/v1/certificates-ivr?key=`;
+  host.innerHTML = `<div class="card" style="padding:16px;max-width:980px;margin-bottom:14px">
+      <h4 style="margin:0 0 6px">חיבור ימות המשיח</h4>
+      <div style="font-size:13px">בהרחבת <b>api</b> של השלוחה: <code dir="ltr" style="user-select:all">${escHtml(url)}&lt;IVR_KEY&gt;</code></div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">המפתח נשמר כסוד בשרת (IVR_KEY) ואינו מוצג כאן. הוראות מלאות: supabase/README.md.</div></div>
+    <div class="card" style="padding:16px;max-width:980px;margin-bottom:14px"><h4 style="margin:0 0 8px">פרמטרים של הקו</h4>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 12px">${CERT_IVR_FIELDS.map(fld).join('')}</div>
+      <div style="display:flex;gap:8px;margin-top:10px;align-items:center"><button class="btn btn-navy" onclick="saveCertIvrParams()">שמור פרמטרים</button>
+        <button class="btn btn-outline" onclick="resetCertIvrParams()">איפוס לברירת מחדל</button><span id="ip_msg" role="status" style="font-size:13px"></span></div></div>
+    <div class="card" style="padding:16px;max-width:980px"><h4 style="margin:0 0 4px">הודעות קוליות והקלטות</h4>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:8px">כל הודעה מושמעת בהקלטה אם הוזן נתיב קובץ בימות המשיח (בלי סיומת, למשל <span dir="ltr">/1/005</span>); אחרת בקול ממוחשב מהטקסט. בטקסט, התווים <span dir="ltr">. - " ' &amp; | , =</span> מוחלפים ברווח.</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px"><span id="ir_stat" style="font-size:13px"></span>
+        <label style="font-size:13px"><input type="checkbox" id="ir_only" onchange="renderCertPromptRows()"> רק בלי הקלטה</label>
+        <button class="btn btn-outline btn-sm" onclick="certCopyRecordList()">📋 העתק רשימה להקלטה</button>
+        <button class="btn btn-navy btn-sm" onclick="saveCertPrompts()">שמור שינויים</button><span id="ir_msg" role="status" style="font-size:13px"></span></div>
+      <div class="table-wrap"><div class="table-scroll"><table><thead><tr><th>הודעה</th><th>טקסט (קול ממוחשב / טקסט להקלטה)</th><th>נתיב הקלטה</th><th></th></tr></thead><tbody id="ir_rows"></tbody></table></div></div></div>`;
+  renderCertPromptRows();
+}
+function renderCertPromptRows() {
+  const only = (document.getElementById('ir_only') || {}).checked;
+  const all = _ce.prompts || [], rec = all.filter(p => (p.file_path || '').trim()).length;
+  const st = document.getElementById('ir_stat'); if (st) st.textContent = `הוקלטו ${rec} מתוך ${all.length}`;
+  const rows = all.filter(p => !only || !(p.file_path || '').trim());
+  document.getElementById('ir_rows').innerHTML = rows.map(p => `<tr data-key="${escHtml(p.key)}"><td><div>${escHtml(p.description || p.key)}</div><div dir="ltr" style="font-size:11px;color:var(--muted);text-align:right">${escHtml(p.key)}</div></td>
+      <td><textarea class="form-control ir_tts" rows="2" aria-label="טקסט ${escHtml(p.key)}">${escHtml(p.tts_text || '')}</textarea></td>
+      <td><input class="form-control ir_file" dir="ltr" maxlength="120" value="${escHtml(p.file_path || '')}" placeholder="ללא (קול ממוחשב)" aria-label="נתיב ${escHtml(p.key)}"></td>
+      <td style="white-space:nowrap">${(p.file_path || '').trim() ? '🎙 הקלטה' : '🤖 ממוחשב'}</td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:14px">הכול הוקלט 🎉</td></tr>';
+}
+function certIvrParamsFromForm() {
+  const o = {};
+  for (const [k, , ty] of CERT_IVR_FIELDS) {
+    const el = document.getElementById('ip_' + k);
+    if (ty === 'bool') o[k] = el.checked;
+    else if (ty === 'number') { const n = parseInt(el.value, 10), [lo, hi] = CERT_IVR_LIMITS[k]; if (!Number.isFinite(n) || n < lo || n > hi) return { error: `${(CERT_IVR_FIELDS.find(f => f[0] === k) || [])[1]}: ערך בין ${lo} ל-${hi}` }; o[k] = n; }
+    else { const v = el.value.replace(/[,=&|\s]/g, ''); if (!v) return { error: 'שדה טקסט ריק' }; o[k] = v.slice(0, 40); }
+  }
+  if (o.id_min_digits > o.id_max_digits) return { error: 'מינימום הספרות גדול מהמקסימום' };
+  return { params: o };
+}
+async function saveCertIvrParams() {
+  if (!needRole('admin', 'לערוך הגדרות קו')) return;
+  const r = certIvrParamsFromForm(); const msg = document.getElementById('ip_msg');
+  if (r.error) { msg.textContent = r.error; toastWarn(r.error); return; }
+  const { error } = await _sb.from('cert_settings').update({ ivr_params: r.params }).eq('id', true);
+  msg.textContent = error ? 'השמירה נכשלה' : 'נשמר ✓';
+  if (!error) { await certLoad(); toast('פרמטרי הקו נשמרו'); }
+}
+async function resetCertIvrParams() {
+  if (!needRole('admin', 'לערוך הגדרות קו')) return;
+  if (!window.confirm('לאפס את כל פרמטרי הקו לברירת המחדל?')) return;
+  const { error } = await _sb.from('cert_settings').update({ ivr_params: Object.assign({}, CERT_IVR_DEFAULTS) }).eq('id', true);
+  if (error) { toastWarn('האיפוס נכשל'); return; }
+  await certLoad(); renderCertIvr(); toast('הפרמטרים אופסו');
+}
+async function saveCertPrompts() {
+  if (!needRole('admin', 'לערוך הודעות קוליות')) return;
+  const msg = document.getElementById('ir_msg'); let n = 0, bad = 0;
+  const rows = [...document.querySelectorAll('#ir_rows tr[data-key]')];
+  for (const tr of rows) {
+    const key = tr.dataset.key, p = (_ce.prompts || []).find(x => x.key === key); if (!p) continue;
+    const tts = tr.querySelector('.ir_tts').value.trim(), file = tr.querySelector('.ir_file').value.trim();
+    if (tts === (p.tts_text || '') && file === (p.file_path || '')) continue;
+    if (!tts) { bad++; tr.querySelector('.ir_tts').style.outline = '2px solid var(--danger)'; continue; }
+    if (file && !/^\/?[\w\-]+(\/[\w\-]+)*(\.(wav|mp3|ogg|m4a))?$/.test(file)) { bad++; tr.querySelector('.ir_file').style.outline = '2px solid var(--danger)'; continue; }
+    const { error } = await _sb.from('ivr_prompts').update({ tts_text: tts, file_path: file || null }).eq('key', key);
+    if (error) { bad++; continue; }
+    p.tts_text = tts; p.file_path = file || null; n++;
+  }
+  msg.textContent = bad ? `${n} נשמרו, ${bad} שגויות (טקסט ריק / נתיב לא תקין)` : (n ? `נשמרו ${n} ✓` : 'אין שינויים');
+  if (bad) toastWarn('חלק מהשורות לא נשמרו'); else if (n) toast('ההודעות נשמרו');
+  renderCertPromptRows();
+}
+function certRecordList() {
+  const todo = (_ce.prompts || []).filter(p => !(p.file_path || '').trim());
+  return todo.map((p, i) => `${i + 1}. ${p.description || p.key} [${p.key}]\n   ${p.tts_text || ''}`).join('\n');
+}
+async function certCopyRecordList() {
+  const txt = certRecordList(); if (!txt) { toast('אין הודעות שממתינות להקלטה'); return; }
+  try { await navigator.clipboard.writeText(txt); toast('הרשימה הועתקה'); }
+  catch (e) { document.getElementById('ir_msg').innerHTML = '<textarea class="form-control" rows="8" readonly style="width:100%;margin-top:6px">' + escHtml(txt) + '</textarea>'; }
 }
 
 // ── tab 4: settings ──
@@ -9120,6 +9332,13 @@ function openFRMissing(filter) {
     `<tr style="cursor:pointer" onclick="closeModal('frMissingModal');openFRModal('${f.id}')"><td>${escHtml(f.code||'')}</td><td>${escHtml((f.firstName||'')+' '+(f.lastName||''))}</td><td>${escHtml(f.vaad||'')}</td><td style="font-size:12px;color:var(--danger)">${m.map(k => FR_MISSING_LABELS[k]).join(' · ')}</td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;padding:14px;color:var(--muted)">אין נתונים חסרים 🎉</td></tr>';
   document.getElementById('frMissingMore').textContent = shown.length > 300 ? `מוצגים 300 מתוך ${shown.length}. סנן לפי שדה כדי לצמצם.` : '';
   if (!document.getElementById('frMissingModal').classList.contains('open')) openModal('frMissingModal');
+}
+
+function exportFRMissing() {
+  if (!can('export')) { toast('אין הרשאת ייצוא והדפסה'); return; }
+  const rows = (DB.fundraisers || []).filter(frIsActive).map(f => ({ f, m: frMissing(f) })).filter(x => x.m.length && (!_frMissingFilter || x.m.includes(_frMissingFilter)))
+    .map(({ f, m }) => [f.code || '', (f.lastName || '') + ' ' + (f.firstName || ''), f.vaad || '', m.map(k => FR_MISSING_LABELS[k]).join(' · ')]);
+  csvDownload('students-missing-data.csv', ['קוד', 'שם', 'שיעור', 'חסר'], rows);
 }
 
 function deleteFRById(id) {

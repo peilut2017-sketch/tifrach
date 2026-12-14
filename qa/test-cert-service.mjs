@@ -27,7 +27,7 @@ const TYPE_ARN = { id: 'T-arn', code: 'arnona', name: 'אישור לארנונה
 const TYPE_NOSCH = { id: 'T-ns', code: 'noschol', name: 'ללא מלגה', active: true, blocked_for_scholarship: true, allowed_shiurim: [], template_html: 'x {{שם}}' };
 const settings = { office_email: 'office@example.org', sender_name: 'עזר תורה', daily_limit_per_student: 2, require_active_status: true, phone_match_required: false,
   provider_daily_limit: 100, alert_email: 'alert@example.org', scholarship_text: 'מקבל מלגה.', no_scholarship_text: 'ולא מקבל מלגה.', body_align: 'center', letterhead_top: 170, letterhead_bottom: 110, letterhead_footer: 'כותרת תחתונה',
-  email_subject: '{{שם_אישור}} – {{שם_המוסד}}', email_body_student: 'שלום {{שם_פרטי}} {{שם_משפחה}},\n\nמצורף {{שם_אישור}}.', email_body_other: 'מצורף {{שם_אישור}} עבור {{שם}}.', email_signature: 'בברכה,\nהמשרד' };
+  email_subject: '{{שם_אישור}} – {{שם_המוסד}}', email_body_student: 'שלום {{שם_פרטי}} {{שם_משפחה}},\n\nמצורף {{שם_אישור}}.', email_body_other: 'מצורף {{שם_אישור}} עבור {{שם}} ({{מסמך}}).\n{{הערה_אין_מייל}}', email_note_no_student_email: 'לתלמיד אין מייל.', email_signature: 'בברכה,\nהמשרד' };
 const stu = (o) => ({ student_id: 'S1', id_number: '012345678', id_kind: 'id', first_name: 'יוסף', last_name: 'כהן', shiur: 'ג', status: 'פעיל', birth_date: '2000-01-01', email: 'yosef@example.com', phones: ['0501234567'], has_scholarship: true, ...o });
 const blob = { donors: [{ id: 'D1', firstName: 'אברהם', lastName: 'כהן', affils: ['הורה תלמיד'], relations: [{ donorId: 'fr_S1', type: 'בן' }] }, { id: 'D2', firstName: 'דוד', affils: ['מכר'], relations: [{ donorId: 'fr_S1', type: 'בן' }] }] };
 
@@ -59,6 +59,16 @@ await t('happy path: request → queue → PDF in private bucket → e-mail with
 await t('the private bucket is the only place the PDF is written; the request keeps just the path', async () => {
   const { svc, db } = setup(); await svc.createRequest(req()); await svc.processQueue();
   assert.ok(Object.keys(db.files).every((k) => k.startsWith('certificates/')));
+});
+await t('e-mail wording follows the destination: student/typed → student wording; office → office wording (+ the note only when the student has no e-mail)', async () => {
+  const { svc, sent } = setup({ extra: { students_index: [stu(), stu({ student_id: 'S3', id_number: '000000003', email: '' })] } });
+  await svc.createRequest(req({ deliveryKind: 'typed', deliveryEmail: 'x@y.org' })); await svc.createRequest(req({ deliveryKind: 'office' })); await svc.createRequest(req({ studentId: 'S3', deliveryKind: 'office' }));
+  await svc.processQueue();
+  const by = (to, i = 0) => sent.filter((s) => s.body.to[0] === to)[i].body;
+  assert.ok(by('x@y.org').text.startsWith('שלום יוסף כהן')); assert.ok(!by('x@y.org').text.includes('עבור'));
+  const off = sent.filter((s) => s.body.to[0] === 'office@example.org').map((s) => s.body.text);
+  assert.equal(off.length, 2); assert.ok(off.every((x) => x.includes('עבור') && x.includes('ת.ז. ')));
+  assert.equal(off.filter((x) => x.includes('לתלמיד אין מייל.')).length, 1, 'note only for the student without an e-mail');
 });
 await t('PDF text is correct: father from the linked parent donor, scholarship sentence only when allowed', async () => {
   const { svc } = setup();

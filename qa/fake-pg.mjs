@@ -26,10 +26,14 @@ export function fakeDb(seed = {}) {
         }); out = rows;
       } else if (st.op === 'update') {
         T.filter(pass).forEach((r) => { Object.assign(r, st.payload); if (!('updated_at' in st.payload)) r.updated_at = new Date().toISOString(); out.push(r); });
+      } else if (st.op === 'upsert') {
+        const pk = name === 'ivr_sessions' ? 'call_id' : 'id'; const p = st.payload; const ex = T.find((r) => r[pk] === p[pk]);
+        if (ex) Object.assign(ex, p); else T.push({ ...p }); out = [ex || p];
       } else if (st.op === 'delete') { out = T.filter(pass); out.forEach((r) => T.splice(T.indexOf(r), 1)); }
       else out = T.filter(pass);
       if (st.order) out = [...out].sort((a, b) => (st.order.asc ? 1 : -1) * cmp(a[st.order.k], b[st.order.k]));
       if (st.limit != null) out = out.slice(0, st.limit);
+      if (st.range) out = out.slice(st.range[0], st.range[1] + 1);
       out = JSON.parse(JSON.stringify(out));
       if (st.single === 'single') return out.length === 1 ? { data: out[0], error: null } : { data: null, error: { message: 'expected one row, got ' + out.length } };
       if (st.single === 'maybe') return out.length > 1 ? { data: null, error: { message: 'multiple rows' } } : { data: out[0] || null, error: null };
@@ -39,6 +43,7 @@ export function fakeDb(seed = {}) {
       select() { if (st.op !== 'select') st.returning = true; return b; },
       insert(p) { st.op = 'insert'; st.payload = p; return b; },
       update(p) { st.op = 'update'; st.payload = p; return b; },
+      upsert(p) { st.op = 'upsert'; st.payload = p; return b; },
       delete() { st.op = 'delete'; return b; },
       eq(k, v) { st.filters.push(['eq', k, v]); return b; },
       in(k, v) { st.filters.push(['in', k, v]); return b; },
@@ -46,6 +51,7 @@ export function fakeDb(seed = {}) {
       lte(k, v) { st.filters.push(['lte', k, v]); return b; },
       order(k, o) { st.order = { k, asc: !o || o.ascending !== false }; return b; },
       limit(n) { st.limit = n; return b; },
+      range(a, z) { st.range = [a, z]; return b; },
       single() { st.single = 'single'; return b; },
       maybeSingle() { st.single = 'maybe'; return b; },
       then(res, rej) { try { return Promise.resolve(run()).then(res, rej); } catch (e) { return Promise.reject(e); } },
@@ -56,6 +62,8 @@ export function fakeDb(seed = {}) {
     return {
       async upload(path, bytes) { files[bucket + '/' + path] = Uint8Array.from(bytes); return { data: { path }, error: null }; },
       async download(path) { const f = files[bucket + '/' + path]; return f ? { data: new Blob([f]), error: null } : { data: null, error: { message: 'not found' } }; },
+      async list(prefix) { const pre = bucket + '/' + prefix + '/'; return { data: Object.keys(files).filter((k) => k.startsWith(pre)).map((k) => ({ name: k.slice(pre.length) })), error: null }; },
+      async remove(paths) { paths.forEach((p) => { delete files[bucket + '/' + p]; }); return { data: paths.map((p) => ({ name: p })), error: null }; },
       async createSignedUrl(path, secs) { if (!files[bucket + '/' + path]) return { data: null, error: { message: 'not found' } }; calls.signed.push({ path, secs }); return { data: { signedUrl: `https://x.supabase.co/sign/${bucket}/${path}?t=1&e=${secs}` }, error: null }; },
     };
   } };

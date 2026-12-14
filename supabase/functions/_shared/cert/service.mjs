@@ -55,10 +55,61 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
     return rows.length === 1 ? rows[0] : null; // ambiguous (duplicate) = treated as not found, never guess
   }
 
+  /** The eligibility engine with the live counters (today's requests for this student, e-mails sent today). */
+  async function decide(student, type, settings, t, ctx) {
+    return checkEligibility(studentFromRow(student), certTypeFromRow(type), settingsFromRow(settings), t, {
+      ...ctx, requestsToday: await countToday(student.student_id), providerSentToday: await sentToday(),
+    });
+  }
+
   function resolveDelivery(kind, typed, student, settings) {
     if (kind === 'office') return isEmail(settings.office_email) ? { email: settings.office_email.trim() } : { error: 'no_office_email' };
     if (kind === 'typed') return isEmail(typed) ? { email: typed.trim() } : { error: 'bad_typed_email' };
     return isEmail(student.email) ? { email: student.email.trim() } : { error: 'no_student_email' };
+  }
+
+  // ── phone line helpers (no request is created until the caller has chosen everything) ──
+  /** ת"ז (padded to 9 digits) or a passport typed on the keypad. Several matches = treated as not found, never guess. */
+  async function lookupStudentByNumber(number) {
+    const raw = String(number || '').replace(/\D/g, '');
+    if (!raw) return null;
+    const vals = [...new Set([normStudentId(raw, 'id'), raw])];
+    const rows = await q(db.from('students_index').select('*').in('id_number', vals));
+    return rows.length && new Set(rows.map((r) => r.student_id)).size === 1 ? rows[0] : null;
+  }
+  /** Same checks as createRequest, without creating anything. Never returns details meant for the caller. */
+  async function precheck({ studentId, typeId, callerPhone }) {
+    const [settings, type, student] = await Promise.all([getSettings(), getType({ id: typeId }), getStudent(studentId)]);
+    if (!type || !student) return { ok: false, reason: 'not_found', ivrPromptKey: 'שגיאה_כללית' };
+    return decide(student, type, settings, now(), { channel: 'phone', callerPhone });
+  }
+  /** The generic status check done right after the ID is found (no certificate chosen yet). */
+  async function statusCheck(student) {
+    const settings = await getSettings();
+    return checkEligibility(studentFromRow(student), { active: true, minAge: null, allowedShiurim: [], blockedForScholarship: false }, settingsFromRow(settings), now(), {}); // status only: the phone / quota checks come after a certificate is chosen
+  }
+  /** Every attempt is logged (masked id only). kind: 'not_found' | 'blocked'. */
+  async function logAttempt({ kind, idNumber, student, typeId, reason, callId, callerPhone, idLabel }) {
+    return q(db.from('certificate_requests').insert({
+      requested_at: now().toISOString(), next_attempt_at: now().toISOString(), source: 'phone', status: kind,
+      student_id: student ? student.student_id : null,
+      student_snapshot: student ? { name: `${student.last_name} ${student.first_name}`.trim(), shiur: student.shiur || null } : null,
+      id_number_requested: maskId(student ? student.id_number : idNumber), certificate_type_id: typeId || null, id_label: idLabel || null,
+      block_reason: reason || null, ivr_call_id: callId || null, caller_phone: callerPhone || null,
+    }).select().single());
+  }
+  /** Settings + active types (with a phone digit) + prompts, cached for a few seconds: the phone line must answer fast. */
+  const ctxCache = { at: 0, v: null };
+  async function ivrContext() {
+    if (ctxCache.v && now().getTime() - ctxCache.at < 20000) return ctxCache.v;
+    const [settings, types, prompts] = await Promise.all([
+      getSettings(),
+      q(db.from('certificate_types').select('*').eq('active', true).order('sort_order', { ascending: true })),
+      q(db.from('ivr_prompts').select('*')),
+    ]);
+    ctxCache.v = { settings, types: types.filter((x) => x.ivr_digit != null), prompts: Object.fromEntries(prompts.map((p) => [p.key, p])) };
+    ctxCache.at = now().getTime();
+    return ctxCache.v;
   }
 
   /**
@@ -88,10 +139,7 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
     const canOverride = input.override === true && input.actor && ADMIN_ROLES.includes(input.actor.role) && String(input.bypassReason || '').trim().length >= 3;
     if (input.override === true && !canOverride) return { ok: false, code: 'override_forbidden' };
 
-    const decision = checkEligibility(studentFromRow(student), certTypeFromRow(type), settingsFromRow(settings), t, {
-      channel: input.source, callerPhone: input.callerPhone, override: canOverride,
-      requestsToday: await countToday(student.student_id), providerSentToday: await sentToday(),
-    });
+    const decision = await decide(student, type, settings, t, { channel: input.source, callerPhone: input.callerPhone, override: canOverride });
     if (!decision.ok) {
       const row = await q(db.from('certificate_requests').insert({ ...withStudent, status: 'blocked', block_reason: decision.reason + (decision.detail ? ':' + decision.detail : '') }).select().single());
       return { ok: false, code: 'blocked', reason: decision.reason, ivrPromptKey: decision.ivrPromptKey, request: row };
@@ -201,9 +249,11 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
         return { id: row.id, status: 'deferred' };
       }
 
-      const vars = doc.vars;
-      const toStudent = row.delivery_kind === 'student';
-      const bodyTpl = toStudent ? (settings.email_body_student || '') : (settings.email_body_other || '');
+      const vars = { ...doc.vars };
+      // student or a typed address → the student wording; the office mailbox → its own wording (+ a note when the student has no e-mail)
+      const toOffice = row.delivery_kind === 'office';
+      vars['הערה_אין_מייל'] = toOffice && !isEmail(studentRow.email) ? (settings.email_note_no_student_email || '') : '';
+      const bodyTpl = toOffice ? (settings.email_body_other || '') : (settings.email_body_student || '');
       const body = tidyText(renderTemplate(bodyTpl, vars, { html: false }).text);
       const subject = tidyText(renderTemplate(settings.email_subject || '{{שם_אישור}}', vars, { html: false }).text).replace(/\n/g, ' ');
       const signature = renderTemplate(settings.email_signature || '', vars, { html: false }).text;
@@ -258,5 +308,5 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
     return { ok: true };
   }
 
-  return { createRequest, processQueue, processRow, preview, signedUrl, resend, getSettings };
+  return { createRequest, getStudentRow: getStudent, lookupStudentByNumber, precheck, statusCheck, logAttempt, ivrContext, processQueue, processRow, preview, signedUrl, resend, getSettings };
 }
