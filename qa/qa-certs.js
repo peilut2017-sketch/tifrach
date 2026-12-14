@@ -156,6 +156,15 @@ window.supabase = { createClient: () => {
     ok('changing the selection drops a manual edit (it belonged to another document)', document.getElementById('ce_text').value.startsWith('שורה ראשונה') && document.getElementById('ce_edbadge').style.display === 'none', '');
     document.getElementById('ce_dkind').value = 'student'; document.getElementById('ce_dkind').dispatchEvent(new Event('change'));
     ok('normal delivery keeps the send button', /הפק ושלח/.test(document.getElementById('ce_go').textContent), '');
+    // no e-mail on file → on-site download, and the file name is "ID - name - type - date time"
+    document.getElementById('ce_dkind').value = 'student'; certPickStudent('FR2');
+    ok('a student without an e-mail defaults to an on-site download', document.getElementById('ce_dkind').value === 'download' && /הפק והורד/.test(document.getElementById('ce_go').textContent), document.getElementById('ce_dkind').value);
+    S.fn.issue = { ok: false, code: 'blocked', reason: 'no_student_email', request: { status: 'blocked', block_reason: 'no_student_email' } };
+    document.getElementById('ce_dkind').value = 'student'; await certIssue();
+    ok('"no e-mail" refusal offers an on-site download instead', /certIssue\(\{ kind: 'download' \}\)/.test(document.getElementById('ce_res').innerHTML), document.getElementById('ce_res').innerHTML);
+    ok('file name = ID number - student - certificate type - date and time', _certFileName({ idNumber: '012345678', name: 'כהן יוסף', type: 'אישור לבנק', when: '2026-12-14T18:53:00' }) === '012345678 - כהן יוסף - אישור לבנק - 2026-12-14 18-53.pdf', _certFileName({ idNumber: '012345678', name: 'כהן יוסף', type: 'אישור לבנק', when: '2026-12-14T18:53:00' }));
+    ok('file name drops characters Windows/Android refuse', !/[\\/:*?"<>|]/.test(_certFileName({ idNumber: 'AB/1', name: 'a:b', type: 'x?y', when: Date.now() }).replace(/\.pdf$/, '')), '');
+    certPickStudent('FR1'); document.getElementById('ce_dkind').value = 'student'; certDkindChanged();
     // the page is its own sidebar entry, no longer inside the fundraising group
     ok('"אישורי תלמיד" is a top-level sidebar page', !document.getElementById('sbdd-fundraising').contains(document.getElementById('sb-certs')) && !!document.querySelector('#sb-certs .sb-icon i[class^="ic-"]'), '');
     showPage('certs'); ok('current page is marked in the sidebar', document.getElementById('sb-certs').classList.contains('active') && document.getElementById('sb-certs').getAttribute('aria-current') === 'page' && !document.getElementById('sb-fundraising-group').classList.contains('has-active'), '');

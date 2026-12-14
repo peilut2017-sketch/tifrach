@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>עזר תורה - תושיה תפרח | v30</title>
 <link rel="icon" id="appFavicon" href="" type="image/jpeg">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
@@ -561,6 +561,27 @@ tr:hover td { background: var(--primary-bg) }
 .setting-item.dragging{opacity:.4}
 .setting-item.drag-over{border-top-color:var(--primary)}
 
+/* ══════════════ PHONES: no sideways scrolling, no zoom-on-focus ══════════════ */
+/* iOS Safari zooms the whole page when a field with a font smaller than 16px gets focus, and then leaves it
+   zoomed and shifted sideways — that was the "screen runs off to the side, zoom out again" problem. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+@media (max-width: 900px), (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),
+  select, textarea, .form-control, .search-input, .filter-select, [contenteditable="true"] { font-size: 16px !important; }
+  img, video, canvas, iframe { max-width: 100%; }
+  #certTabs { flex-direction: row !important; flex-wrap: nowrap !important; overflow-x: auto; max-width: 100%; width: 100%; scrollbar-width: none; padding-bottom: 2px; }
+  #certTabs::-webkit-scrollbar { display: none; }
+  #certTabs .btn { flex: 0 0 auto !important; width: auto !important; white-space: nowrap; }
+  .ce-grid { grid-template-columns: 1fr !important; }
+  .ce-empty { min-height: 160px !important; }
+  .ce-pbody { min-height: 0 !important; }
+  .ce-pbody iframe { min-height: 420px !important; }
+  .ce-edit textarea { min-height: 200px; }
+  .modal-footer, .modal-actions { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .modal-body { overflow-wrap: anywhere; }
+  .card, .page { max-width: 100%; }
+}
 /* ══════════════ MOBILE RESPONSIVE ══════════════ */
 @media (max-width: 768px) {
   .topbar { height: auto; min-height: 52px; padding: 6px 12px; gap: 4px; }
@@ -8556,6 +8577,7 @@ function renderCertIssue() {
       <span class="badge" id="ce_edbadge" style="display:none;background:var(--gold,#d4a017);color:#fff"><i class=ic-pencil></i> נערך ידנית</span>
       <span id="ce_pvstate" style="font-size:12px;color:var(--muted)" role="status"></span>
       <span style="flex:1"></span>
+      <button class="btn btn-outline btn-sm" onclick="certOpenPreview()" title="פתיחת המסמך בחלון נפרד (בטלפון הצגת PDF בתוך המסך מוגבלת)"><i class=ic-external-link></i> פתח במסך מלא</button>
       <button class="btn btn-navy btn-sm" id="ce_print" onclick="certIssue({ kind: 'download', print: true })" title="מפיק את המסמך, רושם אותו ביומן ופותח הדפסה"><i class=ic-printer></i> הפק והדפס</button>
     </div>
     <div id="ce_pempty" class="ce-empty"><i class=ic-file-text style="width:44px;height:44px;opacity:.35"></i><div>בחר תלמיד וסוג אישור ולחץ ״תצוגה מקדימה״.<br>כאן יוצג המסמך עצמו, ואפשר לערוך את הנוסח ולהדפיס.</div></div>
@@ -8597,6 +8619,9 @@ function certPickStudent(id) {
   document.getElementById('ce_chosen').innerHTML = `<div style="background:var(--bg2,#f4f6fb);border-radius:8px;padding:8px 12px"><b>${escHtml((f.lastName || '') + ' ' + (f.firstName || ''))}</b>
     · שיעור ${escHtml(f.vaad || '—')} · ${escHtml(frStatus(f))}${f.email ? ' · ' + escHtml(f.email) : ' · <span style="color:var(--danger)">אין מייל</span>'}</div>`;
   document.getElementById('ce_label').value = f.idKind === 'passport' ? 'passport' : 'id';
+  // no e-mail on file: default to an on-site download instead of a send that cannot work
+  const dk = _ceEl('ce_dkind');
+  if (dk && !String(f.email || '').trim() && dk.value === 'student') { dk.value = 'download'; certDkindChanged(); toast('אין מייל לתלמיד — נבחרה הורדה באתר'); }
   certSelChanged();
 }
 // student / type / ID-or-passport changed: an open preview is now about something else, so redraw it
@@ -8671,16 +8696,20 @@ async function certFlushPreview() {
   else if (_ce.pvPromise) { try { await _ce.pvPromise; } catch (e) { /* shown by the preview itself */ } }
 }
 // the browser's own PDF viewer prints the document that is on screen
+function certOpenPreview() { if (_ce.pvUrl) window.open(_ce.pvUrl, '_blank', 'noopener'); else toastWarn('אין מסמך לתצוגה — הפק תצוגה מקדימה קודם'); }
 function certPrintPanel() {
   const f = _ceEl('ce_pdf');
   if (!f || !_ce.pvUrl) { toastWarn('אין מסמך להדפסה — הפק תצוגה מקדימה קודם'); return; }
   try { f.contentWindow.focus(); f.contentWindow.print(); }
   catch (e) { window.open(_ce.pvUrl, '_blank', 'noopener'); }
 }
-function _certFileName(row, studentName, typeName) {
-  const n = ((studentName || (row && row.student_snapshot && row.student_snapshot.name) || '') + '').trim();
-  const t = ((typeName || '') + '').trim();
-  return (['אישור', t, n].filter(Boolean).join(' - ') || 'אישור').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').slice(0, 120) + '.pdf';
+// file name: ID / passport number - student name - certificate type - date and time of issue
+function _certFileName(o) {
+  o = o || {};
+  const d = o.when ? new Date(o.when) : new Date(), p2 = n => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}-${p2(d.getMinutes())}`;
+  const parts = [o.idNumber, o.name, o.type, stamp].map(x => String(x == null ? '' : x).trim()).filter(Boolean);
+  return parts.join(' - ').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').slice(0, 150) + '.pdf';
 }
 function _certSaveBlob(blob, name) {
   const u = URL.createObjectURL(blob), a = document.createElement('a');
@@ -8699,7 +8728,8 @@ async function certDownload(id, name) {
 function certDownloadFromLog(id) {
   const r = (_ce.log || []).find(x => x.id === id) || {};
   const tn = (_ce.types.find(t => t.id === r.certificate_type_id) || {}).name;
-  certDownload(id, _certFileName(r, '', tn));
+  const st = (DB.fundraisers || []).find(f => f.id === r.student_id) || {};
+  certDownload(id, _certFileName({ idNumber: st.idNumber, name: (r.student_snapshot || {}).name, type: tn, when: r.requested_at }));
 }
 async function certIssue(opts) {
   opts = opts || {};
@@ -8717,14 +8747,19 @@ async function certIssue(opts) {
   const row = r.request || {};
   const tname = ((_ceEl('ce_type') || {}).selectedOptions || [{}])[0].textContent;
   const sname = _ce.student ? ((_ce.student.lastName || '') + ' ' + (_ce.student.firstName || '')).trim() : '';
+  const fname = _certFileName({ idNumber: _ce.student && _ce.student.idNumber, name: sname, type: tname });
   if (r.error) res.innerHTML = `<span style="color:var(--danger)">שגיאה: ${escHtml(CERT_REASON[r.error] || r.error)}</span>`;
   else if (r.ok && row.status === 'done' && a.deliveryKind === 'download') {
-    res.innerHTML = `<i class=ic-circle-check></i> האישור הופק ונרשם ביומן · <a href="#" onclick="certDownload('${escHtml(row.id)}', ${escHtml(JSON.stringify(_certFileName(null, sname, tname)))});return false"><i class=ic-download></i> הורדה</a> · <a href="#" onclick="certViewPdf('${escHtml(row.id)}');return false">צפייה ב-PDF</a>`;
-    if (opts.print) certPrintPanel(); else certDownload(row.id, _certFileName(null, sname, tname));
+    res.innerHTML = `<i class=ic-circle-check></i> האישור הופק ונרשם ביומן · <a href="#" onclick="certDownload('${escHtml(row.id)}', ${escHtml(JSON.stringify(fname))});return false"><i class=ic-download></i> הורדה</a> · <a href="#" onclick="certViewPdf('${escHtml(row.id)}');return false">צפייה ב-PDF</a>`;
+    if (opts.print) certPrintPanel(); else certDownload(row.id, fname);
   }
   else if (r.ok && row.status === 'done') res.innerHTML = `<i class=ic-circle-check></i> האישור נשלח אל <b dir="ltr">${escHtml(row.delivery_email || '')}</b> · <a href="#" onclick="certViewPdf('${escHtml(row.id)}');return false">צפייה ב-PDF</a>`;
   else if (r.ok) res.innerHTML = `<i class=ic-hourglass></i> הבקשה נקלטה (${escHtml(CERT_STATUS[row.status] || row.status)}${row.error_message ? ' — ' + escHtml(row.error_message) : ''}). תישלח אוטומטית; המצב ביומן הבקשות.`;
-  else res.innerHTML = `<span style="color:var(--danger)"><i class=ic-ban></i> לא הופק: ${escHtml(certReasonText(r.reason || row.block_reason || r.code))}</span>`;
+  else {
+    const why = r.reason || row.block_reason || r.code;
+    res.innerHTML = `<span style="color:var(--danger)"><i class=ic-ban></i> לא הופק: ${escHtml(certReasonText(why))}</span>`
+      + (/^(no_student_email|no_office_email|bad_typed_email)/.test(String(why || '')) ? ` · <a href="#" onclick="certIssue({ kind: 'download' });return false"><i class=ic-download></i> הפק להורדה באתר (ללא מייל)</a>` : '');
+  }
   _ce.logCache = null;
 }
 async function certViewPdf(id) {
