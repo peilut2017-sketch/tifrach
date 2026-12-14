@@ -157,6 +157,19 @@ await t('PDF with a full-page letterhead, centred underlined lines, signature an
   assert.equal(Buffer.from(bad.bytes).subarray(0, 5).toString(), '%PDF-', 'a corrupt letterhead must not break the certificate');
   const tall = await pdf.renderCertificatePdf({ body: 'שורה\n'.repeat(60), fonts: f, background: PNG1, topMargin: 170, bottomMargin: 110 }); assert.equal(tall.truncated, true);
 });
+await t('the date has its own height: leaves the text flow, drawn at the set distance from the top edge', async () => {
+  const pdf = await import('./.cert-build/pdf.mjs'); const f = fd.loadFonts();
+  const body = 'כ״ג כסלו תשפ״ז\n\n# אישור\n\nהננו מאשרים בזאת\n_ כהן יוסף';
+  const common = { body, fonts: f, background: PNG1, topMargin: 170, bottomMargin: 110, dateText: 'כ״ג כסלו תשפ״ז' };
+  const flow = await pdf.renderCertificatePdf(common);
+  assert.equal(flow.dateY, null, 'no date height set = the old behaviour');
+  const sep = await pdf.renderCertificatePdf({ ...common, dateTop: 60 });
+  assert.ok(Math.abs(sep.dateY - (841.89 - 60)) < 0.01, 'date line at 60pt from the top: ' + sep.dateY);
+  assert.equal(Buffer.from(sep.bytes).subarray(0, 5).toString(), '%PDF-');
+  const moved = await pdf.renderCertificatePdf({ ...common, dateTop: 100 }); assert.ok(Math.abs(moved.dateY - (841.89 - 100)) < 0.01);
+  const none = await pdf.renderCertificatePdf({ ...common, dateTop: 60, dateText: 'לא קיים בטקסט' }); assert.equal(none.dateY, null, 'a date that is not in the opening lines is never moved');
+  const mid = await pdf.renderCertificatePdf({ ...common, dateTop: 60, body: '# אישור\n\nנכתב ב-כ״ג כסלו תשפ״ז' }); assert.equal(mid.dateY, null, 'a date inside the wording stays there');
+});
 await t('fatherNameFromBlob prefers a parent donor with relation "בן"; ignores non-parents', () => {
   assert.equal(fatherNameFromBlob(blob, 'S1'), 'אברהם'); assert.equal(fatherNameFromBlob(blob, 'NOPE'), ''); assert.equal(fatherNameFromBlob(null, 'S1'), '');
 });

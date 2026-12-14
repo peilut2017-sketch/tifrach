@@ -15,5 +15,13 @@ ok('a signed-in user token is refused', !isServiceCall(tok({ role: 'authenticate
 ok('empty / garbage tokens are refused', !isServiceCall('', 'x', now) && !isServiceCall('abc', 'x', now) && !isServiceCall('a.b.c', 'x', now) && !isServiceCall(undefined, 'x', now));
 ok('an empty environment key never matches an empty token', !isServiceCall('', '', now));
 ok('claims decode (base64url, no padding)', jwtClaims(tok({ role: 'service_role', n: 'שלום' })).n === 'שלום');
+// regression: the issue action must pass "download" through (it was silently turned into "student", which then
+// failed with "no student e-mail" and sent mail from the download buttons)
+import fs from 'node:fs';
+{
+  const src = fs.readFileSync(new URL('../supabase/functions/certificates/index.ts', import.meta.url), 'utf8');
+  const m = /deliveryKind:\s*\[([^\]]*)\]\.includes\(payload\.deliveryKind\)/.exec(src);
+  ok('issue action accepts deliveryKind=download (and office/typed)', !!m && /"download"/.test(m[1]) && /"office"/.test(m[1]) && /"typed"/.test(m[1]));
+}
 console.log(bad ? `${bad} problem(s) in test-cert-auth` : `ALL ${n} CERT AUTH TESTS PASS`);
 process.exit(bad ? 1 : 0);

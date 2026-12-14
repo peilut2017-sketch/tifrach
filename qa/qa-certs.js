@@ -91,7 +91,10 @@ window.supabase = { createClient: () => {
     document.getElementById('ce_q').value = 'יוסף'; certStudentSearch(); await wait(10);
     ok('student search', document.querySelectorAll('#ce_list button').length === 1, document.getElementById('ce_list').innerHTML);
     document.getElementById('ce_q').value = ''; certStudentSearch();
-    ok('left student is listed with his status', /עזב/.test(document.getElementById('ce_list').textContent) && !window.__xss, '');
+    ok('nothing typed = no list under the search box', document.querySelectorAll('#ce_list button').length === 0, document.getElementById('ce_list').innerHTML);
+    document.getElementById('ce_q').value = 'לוי'; certStudentSearch();
+    ok('left student is listed with his status (only when searched)', /עזב/.test(document.getElementById('ce_list').textContent) && !window.__xss, '');
+    document.getElementById('ce_q').value = '';  certStudentSearch();
     await certIssue();
     ok('issuing without a student is refused', S.calls.length === 0, S.calls);
     certPickStudent('FR1');
@@ -125,6 +128,10 @@ window.supabase = { createClient: () => {
     certPickStudent('FR1'); document.getElementById('ce_type').value = 'T1'; document.getElementById('ce_label').value = 'id';
     S.calls.length = 0; await certIssuePreview(); await wait(50);
     ok('preview appears in the same screen with the PDF', document.getElementById('ce_pmain').style.display !== 'none' && /^blob:/.test(document.getElementById('ce_pdf').src) && document.getElementById('ce_text').value.startsWith('שורה ראשונה'), document.getElementById('ce_pdf').src);
+    ok('after "preview" only the document shows — the text editor is closed', getComputedStyle(document.getElementById('ce_edit')).display === 'none' && document.getElementById('ce_pacts').style.display !== 'none', '');
+    certToggleEdit(); ok('the pencil opens the text editor', getComputedStyle(document.getElementById('ce_edit')).display !== 'none' && document.getElementById('ce_editbtn').getAttribute('aria-pressed') === 'true', '');
+    certToggleEdit(); ok('the pencil closes it again', getComputedStyle(document.getElementById('ce_edit')).display === 'none', '');
+    ok('download / print buttons above the preview do not depend on the "send to" choice', /kind: 'download'/.test(document.getElementById('ce_dl').getAttribute('onclick')) && /deliveryKind|kind: 'download'/.test(document.getElementById('ce_print').getAttribute('onclick')), '');
     const pb1 = S.calls.filter(x => x.body.action === 'preview').pop().body;
     ok('preview sends the student, the type and the ID label', pb1.studentId === 'FR1' && pb1.typeId === 'T1' && pb1.idLabel === 'id' && pb1.withPdf === true && pb1.textOverride === undefined, pb1);
     document.getElementById('ce_label').value = 'passport'; document.getElementById('ce_label').dispatchEvent(new Event('change')); await wait(80);
@@ -158,11 +165,28 @@ window.supabase = { createClient: () => {
     ok('normal delivery keeps the send button', /הפק ושלח/.test(document.getElementById('ce_go').textContent), '');
     // no e-mail on file → on-site download, and the file name is "ID - name - type - date time"
     document.getElementById('ce_dkind').value = 'student'; certPickStudent('FR2');
-    ok('a student without an e-mail defaults to an on-site download', document.getElementById('ce_dkind').value === 'download' && /הפק והורד/.test(document.getElementById('ce_go').textContent), document.getElementById('ce_dkind').value);
-    S.fn.issue = { ok: false, code: 'blocked', reason: 'no_student_email', request: { status: 'blocked', block_reason: 'no_student_email' } };
-    document.getElementById('ce_dkind').value = 'student'; await certIssue();
-    ok('"no e-mail" refusal offers an on-site download instead', /certIssue\(\{ kind: 'download' \}\)/.test(document.getElementById('ce_res').innerHTML), document.getElementById('ce_res').innerHTML);
-    ok('file name = ID number - student - certificate type - date and time', _certFileName({ idNumber: '012345678', name: 'כהן יוסף', type: 'אישור לבנק', when: '2026-12-14T18:53:00' }) === '012345678 - כהן יוסף - אישור לבנק - 2026-12-14 18-53.pdf', _certFileName({ idNumber: '012345678', name: 'כהן יוסף', type: 'אישור לבנק', when: '2026-12-14T18:53:00' }));
+    ok('a student without an e-mail: the send button becomes download, with a note', document.getElementById('ce_dkind').value === 'student' && /הפק והורד/.test(document.getElementById('ce_go').textContent) && /אין כתובת מייל/.test(document.getElementById('ce_dnote').textContent), document.getElementById('ce_dnote').textContent);
+    S.calls.length = 0; S.fn.issue = { ok: true, request: { id: 'RQX', status: 'done', delivery_kind: 'download' } };
+    await certIssue();
+    const dcall = S.calls.find(x => x.body.action === 'issue');
+    ok('no e-mail on file: issued as a download (not blocked), with a notice', dcall && dcall.body.deliveryKind === 'download' && /לא נשלח/.test(document.getElementById('ce_res').textContent), dcall && dcall.body);
+    // server disagrees (the screen believed there was an e-mail): falls back to a download once
+    certPickStudent('FR1'); document.getElementById('ce_dkind').value = 'student'; certDkindChanged();
+    S.calls.length = 0; S.fn.issue = { ok: false, code: 'blocked', reason: 'no_student_email', request: { status: 'blocked', block_reason: 'no_student_email' } };
+    await certIssue();
+    const kinds = S.calls.filter(x => x.body.action === 'issue').map(x => x.body.deliveryKind);
+    ok('server-side "no e-mail" refusal retries once as a download', kinds.join() === 'student,download', kinds);
+    S.fn.issue = { ok: true, request: { id: 'RQY', status: 'done', delivery_kind: 'office', delivery_email: 'o@x.org' } };
+    const saveSettings = _ce.settings; _ce.settings = Object.assign({}, saveSettings, { office_email: '' });
+    document.getElementById('ce_dkind').value = 'office'; S.calls.length = 0; await certIssue();
+    ok('office delivery without an office e-mail: message, nothing issued', !S.calls.some(x => x.body.action === 'issue') && /לא הוגדר מייל למשרד/.test(document.getElementById('ce_res').textContent), document.getElementById('ce_res').textContent);
+    _ce.settings = saveSettings;
+    document.getElementById('ce_dkind').value = 'typed'; certDkindChanged(); document.getElementById('ce_email').value = ''; S.calls.length = 0; await certIssue();
+    ok('typed delivery needs a valid address before anything is issued', !S.calls.some(x => x.body.action === 'issue'), S.calls.map(x => x.body.action));
+    document.getElementById('ce_dkind').value = 'download'; S.calls.length = 0; S.fn.issue = { ok: true, request: { id: 'RQZ', status: 'done', delivery_kind: 'download' } };
+    await certIssue();
+    ok('on-site download issues without any "no e-mail" message or link', S.calls.some(x => x.body.action === 'issue' && x.body.deliveryKind === 'download') && !/אין מייל|אין כתובת/.test(document.getElementById('ce_res').textContent), document.getElementById('ce_res').textContent);
+    ok('file name = ID number. student. certificate type date time', _certFileName({ idNumber: '012345678', name: 'כהן יוסף', type: 'אישור לבנק', when: '2026-12-14T18:53:00' }) === '012345678. כהן יוסף. אישור לבנק 2026-12-14 18-53.pdf', _certFileName({ idNumber: '012345678', name: 'כהן יוסף', type: 'אישור לבנק', when: '2026-12-14T18:53:00' }));
     ok('file name drops characters Windows/Android refuse', !/[\\/:*?"<>|]/.test(_certFileName({ idNumber: 'AB/1', name: 'a:b', type: 'x?y', when: Date.now() }).replace(/\.pdf$/, '')), '');
     certPickStudent('FR1'); document.getElementById('ce_dkind').value = 'student'; certDkindChanged();
     // the page is its own sidebar entry, no longer inside the fundraising group
@@ -229,9 +253,13 @@ window.supabase = { createClient: () => {
     document.getElementById('cs_office_email').value = ''; document.getElementById('cs_daily_limit_per_student').value = '3'; document.getElementById('cs_alert_email').value = 'not-an-email';
     const nUp = S.updates.length; await saveCertSettings();
     ok('invalid e-mail refused', S.updates.length === nUp, '');
+    ok('date height field is hidden until migration 0009 is applied', !document.getElementById('cs_date_top'), '');
+    _ce.settings = Object.assign({}, _ce.settings, { date_top: null }); renderCertSettings();
+    ok('date height field appears once the column exists', !!document.getElementById('cs_date_top'), '');
+    document.getElementById('cs_office_email').value = ''; document.getElementById('cs_daily_limit_per_student').value = '3'; document.getElementById('cs_date_top').value = '90';
     document.getElementById('cs_alert_email').value = 'al@x.org'; await saveCertSettings();
     const su = S.updates.filter(u => u.t === 'cert_settings').pop();
-    ok('settings saved (empty e-mail → null, numbers parsed)', su && su.p.office_email === null && su.p.daily_limit_per_student === 3 && su.p.alert_email === 'al@x.org' && su.p.require_active_status === true && su.p.letterhead_top === 170 && su.p.body_align === 'center', su);
+    ok('settings saved (empty e-mail → null, numbers parsed)', su && su.p.office_email === null && su.p.daily_limit_per_student === 3 && su.p.alert_email === 'al@x.org' && su.p.require_active_status === true && su.p.letterhead_top === 170 && su.p.body_align === 'center' && su.p.date_top === 90, su);
     const f = new File(['x'], 'a.gif', { type: 'image/gif' }); const dt = new DataTransfer(); dt.items.add(f);
     const inp = document.getElementById('cs_file_letterhead'); inp.files = dt.files; await certUpload('letterhead', inp);
     ok('only PNG/JPG accepted for the letterhead', S.uploads.length === 0, S.uploads);

@@ -196,7 +196,8 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
       loadAsset('letterhead', settings.letterhead_path), loadAsset('letterhead', settings.logo_path), loadAsset('letterhead', settings.signature_path), loadAsset('letterhead', settings.stamp_path), fonts(),
     ]);
     return renderCertificatePdf({ docTitle: type.name, body: doc.text, orgName: settings.sender_name, footer: settings.letterhead_footer, background, logo, signature, stamp, fonts: f,
-      align: settings.body_align, topMargin: settings.letterhead_top, bottomMargin: settings.letterhead_bottom });
+      align: settings.body_align, topMargin: settings.letterhead_top, bottomMargin: settings.letterhead_bottom,
+      dateTop: settings.date_top, dateText: doc.vars && doc.vars['תאריך'] });
   }
 
   async function preview({ typeId, typeCode, template, studentId, withPdf, draft, idLabel, textOverride }) {

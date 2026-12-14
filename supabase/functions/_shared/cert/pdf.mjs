@@ -22,6 +22,8 @@ function fit(img, maxW, maxH) { const k = Math.min(maxW / img.width, maxH / img.
  * @param {string} [o.docTitle]   PDF metadata title (the certificate type name)
  * @param {Uint8Array} [o.background] full-page letterhead image (then no header/footer is drawn); o.topMargin / o.bottomMargin in pt
  * @param {'center'|'right'} [o.align]
+ * @param {number} [o.dateTop]  pt from the top edge of the page for the DATE line, set separately from the body (empty = the date flows with the body)
+ * @param {string} [o.dateText] the rendered date; the first of the opening lines that contains it is the date line
  * @param {string} o.body         rendered template text (plain)
  * @param {string} [o.orgName]    printed under the logo / as the letterhead when there is no logo
  * @param {string} [o.footer]     letterhead footer (association details)
@@ -78,15 +80,27 @@ export async function renderCertificatePdf(o) {
   if (o.title) { drawCentre(safe(o.title), 22, bold, y); y -= 38; }
   const size = Number(o.bodySize) > 0 ? Number(o.bodySize) : (bg ? 16 : 13.5), lh = size * 1.7;
   const lines = [];
+  // A separate height for the date: the date line leaves the body flow and is drawn at its own height
+  // (only one of the opening lines, so a date in the middle of the wording is never moved).
+  const dateTop = Number(o.dateTop) > 0 ? Number(o.dateTop) : 0, dateKey = cleanText(o.dateText || '').trim();
+  let dateLine = null;
   for (const raw of String(o.body || '').replace(/\r/g, '').split('\n')) {
+    if (dateTop && dateKey && dateLine == null && lines.every((l) => l.gap) && raw.includes(dateKey) && !/^[#_]\s/.test(raw)) { dateLine = safe(raw.trim()); continue; }
+    if (dateLine != null && !raw.trim() && !lines.length) continue;       // the blank gap that followed the date
     const head = /^#\s+(.*)$/.exec(raw);
     if (head) { lines.push({ head: true, text: safe(head[1]) }); continue; }
     if (!raw.trim()) { lines.push({ gap: true }); continue; }
     const und = /^_\s+(.*)$/.exec(raw);
     for (const l of wrapLogical(safe(und ? und[1] : raw), W, (s) => lineWidth(s, size, regular))) lines.push({ text: l, und: !!und });
   }
+  let dateY = null;
+  if (dateLine) {
+    dateY = PH - dateTop;
+    const w = lineWidth(dateLine, size, regular);
+    drawRuns(dateLine, size, regular, align === 'center' ? (PW - w) / 2 : PW - M - w, dateY, ink);
+  }
   const underline = (x, yy, w, th = 0.9) => page.drawLine({ start: { x, y: yy - 3 }, end: { x: x + w, y: yy - 3 }, thickness: th, color: ink });
-  let truncated = false;
+  let truncated = false; const y0 = y;
   for (const l of lines) {
     if (l.gap) { y -= lh * 0.6; continue; }
     if (y < minY) { truncated = true; break; } // a certificate is one page; the preview warns about this
@@ -116,5 +130,5 @@ export async function renderCertificatePdf(o) {
       fl.forEach((t, i) => drawCentre(t, 9, regular, 44 - i * 12, grey));
     }
   }
-  return { bytes: await pdf.save(), truncated };
+  return { bytes: await pdf.save(), truncated, dateY, bodyY: y0 };
 }

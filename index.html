@@ -838,6 +838,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .ce-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:420px;color:var(--muted);text-align:center;padding:20px;font-size:14px;line-height:1.6}
 .ce-pbody{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);min-height:640px}
 .ce-pbody iframe{width:100%;height:100%;min-height:640px;border:0;background:#e5e7eb;display:block}
+.ce-pbody.noedit{grid-template-columns:minmax(0,1fr)}.ce-pbody.noedit .ce-edit{display:none}
 .ce-edit{padding:12px 14px;border-inline-start:1px solid var(--border);background:var(--stone-50)}
 .ce-edit textarea{width:100%;min-height:300px;font-family:'Heebo',sans-serif;font-size:14px;line-height:1.6;resize:vertical;direction:rtl}
 .ce-legend{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.5}
@@ -8574,7 +8575,7 @@ function renderCertIssue() {
   const types = _ce.types.filter(t => t.active);
   const admin = can('admin');
   _certDropPreviewUrl();
-  _ce.pv = null;
+  _ce.pv = null; _ce.editOpen = false;
   _ceEl('certBody').innerHTML = `
   <div class="ce-wrap">
   <div class="card ce-form">
@@ -8592,8 +8593,10 @@ function renderCertIssue() {
           <option value="student">מייל התלמיד</option><option value="office">מייל המשרד</option><option value="typed">כתובת אחרת…</option><option value="download">הורדה באתר (ללא מייל)</option></select></div>
       <div class="fg"><label class="form-label" for="ce_email">&nbsp;</label><input class="form-control" id="ce_email" type="email" dir="ltr" placeholder="name@example.com" style="display:none"></div>
     </div>
+    <div id="ce_dnote" style="font-size:12.5px;color:var(--muted);margin:-2px 0 6px" role="status"></div>
     ${admin ? `<div style="border:1px dashed var(--border);border-radius:8px;padding:10px;margin:8px 0">
-      <label><input type="checkbox" id="ce_override" onchange="document.getElementById('ce_reason').style.display=this.checked?'':'none'"> דריסת זכאות (מנהל בלבד — נרשם ביומן הביקורת)</label>
+      <label><input type="checkbox" id="ce_override" onchange="document.getElementById('ce_reason').style.display=this.checked?'':'none'"> דריסת זכאות (מנהל בלבד)</label>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5">מפיק את האישור גם כשהמערכת חוסמת אותו — תלמיד שאינו פעיל, שיעור או גיל שלא מתאימים, תלמיד עם מלגה, חריגה מהמכסה היומית. חובה לרשום סיבה, והפעולה נרשמת ביומן הביקורת. אינה מתירה שליחה למייל שאינו קיים.</div>
       <input class="form-control" id="ce_reason" placeholder="סיבה (חובה)" style="display:none;margin-top:6px"></div>` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px">
       <button class="btn btn-navy" id="ce_go" onclick="certIssue()"><i class=ic-mail></i> הפק ושלח</button>
@@ -8607,13 +8610,17 @@ function renderCertIssue() {
       <span class="badge" id="ce_edbadge" style="display:none;background:var(--gold,#d4a017);color:#fff"><i class=ic-pencil></i> נערך ידנית</span>
       <span id="ce_pvstate" style="font-size:12px;color:var(--muted)" role="status"></span>
       <span style="flex:1"></span>
-      <button class="btn btn-outline btn-sm" onclick="certOpenPreview()" title="פתיחת המסמך בחלון נפרד (בטלפון הצגת PDF בתוך המסך מוגבלת)"><i class=ic-external-link></i> פתח במסך מלא</button>
-      <button class="btn btn-navy btn-sm" id="ce_print" onclick="certIssue({ kind: 'download', print: true })" title="מפיק את המסמך, רושם אותו ביומן ופותח הדפסה"><i class=ic-printer></i> הפק והדפס</button>
+      <span id="ce_pacts" style="display:none;gap:6px;flex-wrap:wrap">
+        <button class="btn btn-outline btn-sm" id="ce_editbtn" onclick="certToggleEdit()" aria-pressed="false" title="עריכת נוסח המסמך"><i class=ic-pencil></i> עריכת נוסח</button>
+        <button class="btn btn-outline btn-sm" onclick="certOpenPreview()" title="פתיחת המסמך בחלון נפרד (בטלפון הצגת PDF בתוך המסך מוגבלת)"><i class=ic-external-link></i> מסך מלא</button>
+        <button class="btn btn-navy btn-sm" id="ce_dl" onclick="certIssue({ kind: 'download' })" title="מפיק את המסמך המוצג, רושם אותו ביומן ושומר למחשב — בלי שליחה במייל"><i class=ic-download></i> הורד</button>
+        <button class="btn btn-navy btn-sm" id="ce_print" onclick="certIssue({ kind: 'download', print: true })" title="מפיק את המסמך המוצג, רושם אותו ביומן ופותח הדפסה — בלי שליחה במייל"><i class=ic-printer></i> הדפס</button>
+      </span>
     </div>
-    <div id="ce_pempty" class="ce-empty"><i class=ic-file-text style="width:44px;height:44px;opacity:.35"></i><div>בחר תלמיד וסוג אישור ולחץ ״תצוגה מקדימה״.<br>כאן יוצג המסמך עצמו, ואפשר לערוך את הנוסח ולהדפיס.</div></div>
-    <div id="ce_pmain" class="ce-pbody" style="display:none">
+    <div id="ce_pempty" class="ce-empty"><i class=ic-file-text style="width:44px;height:44px;opacity:.35"></i><div>בחר תלמיד וסוג אישור ולחץ ״תצוגה מקדימה״.<br>כאן יוצג המסמך עצמו, ואפשר לערוך את הנוסח (עיפרון), להוריד ולהדפיס.</div></div>
+    <div id="ce_pmain" class="ce-pbody noedit" style="display:none">
       <iframe id="ce_pdf" title="תצוגה מקדימה של המסמך"></iframe>
-      <div class="ce-edit">
+      <div class="ce-edit" id="ce_edit">
         <label class="form-label" for="ce_text">עריכת נוסח המסמך</label>
         <textarea id="ce_text" class="form-control" rows="14" oninput="certTextInput()" spellcheck="false"></textarea>
         <div class="ce-legend">שורה שמתחילה ב-<code dir="ltr">#</code> = כותרת מרכזית · ב-<code dir="ltr">_</code> = שורה עם קו תחתון · שורה ריקה = רווח בין פסקאות. העריכה חלה על המסמך הזה בלבד ואינה משנה את הנוסח השמור.</div>
@@ -8628,17 +8635,24 @@ function renderCertIssue() {
   </div>`;
   _ce.student = null; certStudentSearch(); certDkindChanged();
 }
+const _certIsEmail = v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(v || '').trim());
 function certDkindChanged() {
   const k = (_ceEl('ce_dkind') || {}).value || 'student';
   const em = _ceEl('ce_email'); if (em) em.style.display = k === 'typed' ? '' : 'none';
-  const go = _ceEl('ce_go'); if (go) go.innerHTML = `<i class=${k === 'download' ? 'ic-download' : 'ic-mail'}></i> ${CERT_DKIND_LABEL[k] || CERT_DKIND_LABEL.student}`;
+  // a student without an e-mail address is produced for download only (nothing is sent)
+  const dl = k === 'download' || (k === 'student' && _ce.student && !_certIsEmail(_ce.student.email));
+  const go = _ceEl('ce_go'); if (go) go.innerHTML = `<i class=${dl ? 'ic-download' : 'ic-mail'}></i> ${dl ? CERT_DKIND_LABEL.download : (CERT_DKIND_LABEL[k] || CERT_DKIND_LABEL.student)}`;
+  const nt = _ceEl('ce_dnote');
+  if (nt) nt.textContent = k === 'student' && dl ? 'לתלמיד אין כתובת מייל מעודכנת — האישור יופק ויורד למחשב, בלי שליחה.'
+    : k === 'office' && _ce.settings && !_certIsEmail(_ce.settings.office_email) ? 'לא הוגדר מייל למשרד (לשונית הגדרות) — אי אפשר לשלוח אליו.' : '';
 }
 function certStudentSearch() {
   const q = (document.getElementById('ce_q') || {}).value || '';
   const host = document.getElementById('ce_list'); if (!host) return;
   const n = s => String(s || '').toLowerCase();
   const ql = n(q.trim());
-  const rows = (DB.fundraisers || []).filter(f => !ql || n(`${f.lastName} ${f.firstName} ${f.firstName} ${f.lastName} ${f.idNumber || ''} ${f.vaad || ''}`).includes(ql)).slice(0, 40);
+  if (!ql) { host.innerHTML = ''; return; }                      // nothing typed = no list
+  const rows = (DB.fundraisers || []).filter(f => n(`${f.lastName} ${f.firstName} ${f.firstName} ${f.lastName} ${f.idNumber || ''} ${f.vaad || ''}`).includes(ql)).slice(0, 40);
   host.innerHTML = rows.map(f => `<button class="btn btn-outline btn-sm" style="display:flex;width:100%;justify-content:space-between;margin-bottom:3px;text-align:right" onclick="certPickStudent('${escHtml(f.id)}')">
       <span>${escHtml((f.lastName || '') + ' ' + (f.firstName || ''))}</span>
       <span style="color:var(--muted)">${escHtml(f.vaad || '')} ${frIsActive(f) ? '' : '· ' + escHtml(frStatus(f))}</span></button>`).join('') || '<div style="color:var(--muted);font-size:13px">אין תלמידים תואמים</div>';
@@ -8649,9 +8663,10 @@ function certPickStudent(id) {
   document.getElementById('ce_chosen').innerHTML = `<div style="background:var(--bg2,#f4f6fb);border-radius:8px;padding:8px 12px"><b>${escHtml((f.lastName || '') + ' ' + (f.firstName || ''))}</b>
     · שיעור ${escHtml(f.vaad || '—')} · ${escHtml(frStatus(f))}${f.email ? ' · ' + escHtml(f.email) : ' · <span style="color:var(--danger)">אין מייל</span>'}</div>`;
   document.getElementById('ce_label').value = f.idKind === 'passport' ? 'passport' : 'id';
+  const lst = _ceEl('ce_list'); if (lst) lst.innerHTML = '';
+  const qi = _ceEl('ce_q'); if (qi) qi.value = ((f.lastName || '') + ' ' + (f.firstName || '')).trim();
   // no e-mail on file: default to an on-site download instead of a send that cannot work
-  const dk = _ceEl('ce_dkind');
-  if (dk && !String(f.email || '').trim() && dk.value === 'student') { dk.value = 'download'; certDkindChanged(); toast('אין מייל לתלמיד — נבחרה הורדה באתר'); }
+  certDkindChanged();
   certSelChanged();
 }
 // student / type / ID-or-passport changed: an open preview is now about something else, so redraw it
@@ -8690,7 +8705,7 @@ async function certIssuePreview(opts) {
   _ce.pvPromise = null;
   if (st) st.textContent = '';
   if (!r.ok) { toastWarn(CERT_REASON[r.code] || r.error || 'שגיאה בתצוגה'); return; }
-  _ceEl('ce_pempty').style.display = 'none'; _ceEl('ce_pmain').style.display = '';
+  _ceEl('ce_pempty').style.display = 'none'; _ceEl('ce_pmain').style.display = ''; _ceEl('ce_pacts').style.display = 'inline-flex';
   if (!keep || !_ce.pv) { _ce.pv = { key: _certKey(), base: r.templateText != null ? r.templateText : r.text }; ta.value = r.text; }
   _certMarkEdited();
   _ceEl('ce_pvwarn').innerHTML = (r.missing && r.missing.length ? `<div style="color:var(--danger)">חסרים נתונים לנוסח זה: ${escHtml(r.missing.join(', '))}</div>` : '')
@@ -8703,6 +8718,13 @@ function _certShowPdf(b64) {
   _certDropPreviewUrl();
   _ce.pvUrl = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' }));
   const f = _ceEl('ce_pdf'); if (f) f.src = _ce.pvUrl + '#navpanes=0';
+}
+// the editor stays closed after "preview"; the pencil opens it next to the document
+function certToggleEdit(force) {
+  _ce.editOpen = typeof force === 'boolean' ? force : !_ce.editOpen;
+  const m = _ceEl('ce_pmain'); if (m) m.classList.toggle('noedit', !_ce.editOpen);
+  const b = _ceEl('ce_editbtn'); if (b) { b.setAttribute('aria-pressed', _ce.editOpen ? 'true' : 'false'); b.classList.toggle('btn-navy', _ce.editOpen); b.classList.toggle('btn-outline', !_ce.editOpen); }
+  if (_ce.editOpen) { const t = _ceEl('ce_text'); if (t) t.focus(); }
 }
 function _certMarkEdited() {
   const ta = _ceEl('ce_text'), on = !!(ta && _ce.pv && ta.value !== _ce.pv.base);
@@ -8733,13 +8755,14 @@ function certPrintPanel() {
   try { f.contentWindow.focus(); f.contentWindow.print(); }
   catch (e) { window.open(_ce.pvUrl, '_blank', 'noopener'); }
 }
-// file name: ID / passport number - student name - certificate type - date and time of issue
+// file name: "<ID or passport number>. <student name>. <certificate type> <date and time>.pdf"
 function _certFileName(o) {
   o = o || {};
   const d = o.when ? new Date(o.when) : new Date(), p2 = n => String(n).padStart(2, '0');
   const stamp = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}-${p2(d.getMinutes())}`;
-  const parts = [o.idNumber, o.name, o.type, stamp].map(x => String(x == null ? '' : x).trim()).filter(Boolean);
-  return parts.join(' - ').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').slice(0, 150) + '.pdf';
+  const c = x => String(x == null ? '' : x).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\.+$/, '').trim();
+  const head = [c(o.idNumber), c(o.name)].filter(Boolean).map(x => x + '.').join(' ');
+  return ((head ? head + ' ' : '') + [c(o.type), stamp].filter(Boolean).join(' ')).slice(0, 150) + '.pdf';
 }
 function _certSaveBlob(blob, name) {
   const u = URL.createObjectURL(blob), a = document.createElement('a');
@@ -8767,28 +8790,44 @@ async function certIssue(opts) {
   if (_ce.busy) return;
   await certFlushPreview();
   const a = _certIssueArgs(); if (!a) return;
+  const res = document.getElementById('ce_res');
+  let notice = opts.notice || '';
   if (opts.kind) a.deliveryKind = opts.kind;
+  else if (a.deliveryKind === 'student' && !_certIsEmail(_ce.student.email)) {
+    // no e-mail for this student: produce it for download only, and say so
+    a.deliveryKind = 'download'; opts = Object.assign({}, opts, { kind: 'download' });
+    notice = 'לתלמיד אין כתובת מייל מעודכנת — האישור לא נשלח, והורד למחשב.';
+  }
+  else if (a.deliveryKind === 'office' && _ce.settings && !_certIsEmail(_ce.settings.office_email)) {
+    res.innerHTML = '<span style="color:var(--danger)"><i class=ic-ban></i> לא הוגדר מייל למשרד — אפשר להגדיר אותו בלשונית ״הגדרות״.</span>'; return;
+  }
+  else if (a.deliveryKind === 'typed' && !_certIsEmail(a.deliveryEmail)) {
+    toastWarn('יש להזין כתובת מייל תקינה'); const em = _ceEl('ce_email'); if (em) em.focus(); return;
+  }
   const ov = document.getElementById('ce_override');
   if (ov && ov.checked) { a.override = true; a.bypassReason = (document.getElementById('ce_reason').value || '').trim(); if (a.bypassReason.length < 3) { toastWarn('דריסת זכאות דורשת סיבה'); return; } }
   _ce.busy = true; const btns = ['ce_go', 'ce_print'].map(_ceEl).filter(Boolean); btns.forEach(b => { b.disabled = true; });
-  const res = document.getElementById('ce_res'); res.textContent = 'מפיק…';
+  res.textContent = 'מפיק…';
   const r = await certCall('issue', a);
   _ce.busy = false; btns.forEach(b => { b.disabled = false; });
+  if (!r.ok && !r.error && (r.reason || '') === 'no_student_email' && a.deliveryKind === 'student') {
+    // the server has no e-mail for this student (the screen thought it had one): produce it for download instead
+    return certIssue({ kind: 'download', notice: 'לתלמיד אין כתובת מייל מעודכנת — האישור לא נשלח, והורד למחשב.' });
+  }
   const row = r.request || {};
   const tname = ((_ceEl('ce_type') || {}).selectedOptions || [{}])[0].textContent;
   const sname = _ce.student ? ((_ce.student.lastName || '') + ' ' + (_ce.student.firstName || '')).trim() : '';
   const fname = _certFileName({ idNumber: _ce.student && _ce.student.idNumber, name: sname, type: tname });
   if (r.error) res.innerHTML = `<span style="color:var(--danger)">שגיאה: ${escHtml(CERT_REASON[r.error] || r.error)}</span>`;
   else if (r.ok && row.status === 'done' && a.deliveryKind === 'download') {
-    res.innerHTML = `<i class=ic-circle-check></i> האישור הופק ונרשם ביומן · <a href="#" onclick="certDownload('${escHtml(row.id)}', ${escHtml(JSON.stringify(fname))});return false"><i class=ic-download></i> הורדה</a> · <a href="#" onclick="certViewPdf('${escHtml(row.id)}');return false">צפייה ב-PDF</a>`;
+    res.innerHTML = `<i class=ic-circle-check></i> האישור הופק ונרשם ביומן${notice ? ' · <b>' + escHtml(notice) + '</b>' : ''} · <a href="#" onclick="certDownload('${escHtml(row.id)}', ${escHtml(JSON.stringify(fname))});return false"><i class=ic-download></i> הורדה</a> · <a href="#" onclick="certViewPdf('${escHtml(row.id)}');return false">צפייה ב-PDF</a>`;
     if (opts.print) certPrintPanel(); else certDownload(row.id, fname);
   }
   else if (r.ok && row.status === 'done') res.innerHTML = `<i class=ic-circle-check></i> האישור נשלח אל <b dir="ltr">${escHtml(row.delivery_email || '')}</b> · <a href="#" onclick="certViewPdf('${escHtml(row.id)}');return false">צפייה ב-PDF</a>`;
   else if (r.ok) res.innerHTML = `<i class=ic-hourglass></i> הבקשה נקלטה (${escHtml(CERT_STATUS[row.status] || row.status)}${row.error_message ? ' — ' + escHtml(row.error_message) : ''}). תישלח אוטומטית; המצב ביומן הבקשות.`;
   else {
     const why = r.reason || row.block_reason || r.code;
-    res.innerHTML = `<span style="color:var(--danger)"><i class=ic-ban></i> לא הופק: ${escHtml(certReasonText(why))}</span>`
-      + (/^(no_student_email|no_office_email|bad_typed_email)/.test(String(why || '')) ? ` · <a href="#" onclick="certIssue({ kind: 'download' });return false"><i class=ic-download></i> הפק להורדה באתר (ללא מייל)</a>` : '');
+    res.innerHTML = `<span style="color:var(--danger)"><i class=ic-ban></i> לא הופק: ${escHtml(certReasonText(why))}</span>`;
   }
   _ce.logCache = null;
 }
@@ -9159,14 +9198,16 @@ const CERT_SET_FIELDS = [
   ['sender_name', 'שם השולח (גם כותרת המכתב)', 'text'], ['office_email', 'מייל המשרד', 'email'], ['alert_email', 'מייל להתראות (מכסה/תקלות)', 'email'],
   ['daily_limit_per_student', 'מכסה יומית לתלמיד', 'number'], ['provider_daily_limit', 'מכסת מיילים יומית של הספק', 'number'],
   ['school_year_override', 'דריסת שנת לימודים (ריק = אוטומטי, למשל תשפ״ז)', 'text'],
-  ['letterhead_top', 'נייר מכתבים: מרווח עליון עד השורה הראשונה (נק׳)', 'number'], ['letterhead_bottom', 'נייר מכתבים: מרווח תחתון פנוי (נק׳)', 'number'],
+  ['letterhead_top', 'נייר מכתבים: מרווח עליון עד השורה הראשונה (נק׳)', 'number'], ['date_top', 'גובה שורת התאריך — מרחק מקצה הדף העליון (נק׳). ריק = התאריך נשאר בתוך הטקסט', 'number'], ['letterhead_bottom', 'נייר מכתבים: מרווח תחתון פנוי (נק׳)', 'number'],
   ['body_align', 'יישור הטקסט', 'align'], ['letterhead_footer', 'כותרת תחתונה (רק כשאין נייר מכתבים מלא)', 'textarea'],
   ['no_scholarship_text', 'משפט לתלמיד בלי מלגה (במשתנה {{טקסט_מלגה}})', 'textarea'], ['scholarship_text', 'משפט לתלמיד עם מלגה (ריק = לא מדפיסים כלום)', 'textarea'],
   ['email_subject', 'נושא המייל', 'text'], ['email_body_student', 'גוף המייל — לתלמיד', 'textarea'], ['email_body_other', 'גוף המייל — למשרד / כתובת אחרת', 'textarea'], ['email_signature', 'חתימת המייל', 'textarea'],
 ];
+// "date_top" exists only once migration 0009 is applied; until then the field is hidden and not saved
+const _certSetFields = () => CERT_SET_FIELDS.filter(f => f[0] !== 'date_top' || (_ce.settings && 'date_top' in _ce.settings));
 function renderCertSettings() {
   const s = _ce.settings || {};
-  const f = CERT_SET_FIELDS.map(([k, l, ty]) => `<div class="fg" style="${ty === 'textarea' ? 'grid-column:1/-1' : ''}"><label class="form-label" for="cs_${k}">${escHtml(l)}</label>${
+  const f = _certSetFields().map(([k, l, ty]) => `<div class="fg" style="${ty === 'textarea' ? 'grid-column:1/-1' : ''}"><label class="form-label" for="cs_${k}">${escHtml(l)}</label>${
     ty === 'textarea' ? `<textarea class="form-control" id="cs_${k}" rows="3">${escHtml(s[k] == null ? '' : s[k])}</textarea>`
       : ty === 'align' ? `<select class="form-control" id="cs_${k}"><option value="center" ${s[k] !== 'right' ? 'selected' : ''}>ממורכז</option><option value="right" ${s[k] === 'right' ? 'selected' : ''}>לימין</option></select>`
       : `<input class="form-control" id="cs_${k}" type="${ty}" ${ty === 'email' ? 'dir="ltr"' : ''} value="${escHtml(s[k] == null ? '' : s[k])}">`}</div>`).join('');
@@ -9184,9 +9225,9 @@ function renderCertSettings() {
 async function saveCertSettings() {
   if (!needRole('admin', 'לערוך הגדרות')) return;
   const o = {};
-  for (const [k, , ty] of CERT_SET_FIELDS) {
+  for (const [k, , ty] of _certSetFields()) {
     const v = document.getElementById('cs_' + k).value;
-    o[k] = ty === 'align' ? (v === 'right' ? 'right' : 'center') : ty === 'number' ? (v === '' ? (k === 'letterhead_top' ? 170 : k === 'letterhead_bottom' ? 110 : null) : Math.max(0, parseInt(v, 10) || 0)) : (v.trim() === '' && ['office_email', 'alert_email', 'school_year_override'].includes(k) ? null : v);
+    o[k] = ty === 'align' ? (v === 'right' ? 'right' : 'center') : ty === 'number' ? (v === '' ? (k === 'letterhead_top' ? 170 : k === 'letterhead_bottom' ? 110 : null) : Math.min(k === 'date_top' ? 842 : 100000, Math.max(0, parseInt(v, 10) || 0))) : (v.trim() === '' && ['office_email', 'alert_email', 'school_year_override'].includes(k) ? null : v);
   }
   o.require_active_status = document.getElementById('cs_require_active_status').checked;
   o.phone_match_required = document.getElementById('cs_phone_match_required').checked;
