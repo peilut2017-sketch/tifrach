@@ -5,12 +5,14 @@ import { checkEligibility, studentFromRow, certTypeFromRow, settingsFromRow, nor
 import { buildVars, renderTemplate, tidyText, usedVars } from './template.mjs';
 import { israelDayStart, nextIsraelDayStart } from './calendar.mjs';
 import { renderCertificatePdf } from './pdf.mjs';
-import { buildEmailHtml, sendViaResend, toBase64, isEmail } from './mail.mjs';
+import { buildEmailHtml, createMailer, toBase64, isEmail } from './mail.mjs';
 
 export const MAX_ATTEMPTS = 5;
 const BACKOFF_MIN = [1, 5, 15, 60, 240];
 const ADMIN_ROLES = ['admin', 'superadmin'];
 
+/** edited certificate text: no control characters, bounded size (it is printed on the letterhead, so it is kept plain) */
+const cleanText = (t) => String(t).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').slice(0, 6000).trim();
 const maskId = (v) => { const d = String(v || '').replace(/\s/g, ''); return d ? '*'.repeat(Math.max(0, d.length - 4)) + d.slice(-4) : null; };
 const sampleStudent = {
   student_id: 'sample', id_number: '012345678', id_kind: 'id', first_name: 'יוסף', last_name: 'כהן', shiur: 'ג', status: 'פעיל',
@@ -31,7 +33,8 @@ export function fatherNameFromBlob(blob, studentId) {
   return d ? String(d.firstName || '').trim() : '';
 }
 
-export function createService({ db, fetchFn, env = {}, fonts, now = () => new Date() }) {
+export function createService({ db, fetchFn, env = {}, fonts, now = () => new Date(), smtp }) {
+  const mailer = createMailer({ env, fetchFn, smtp });
   const q = async (p) => { const r = await p; if (r.error) throw new Error(r.error.message || String(r.error)); return r.data; };
 
   const getSettings = async () => (await q(db.from('cert_settings').select('*').maybeSingle())) || {};
@@ -58,11 +61,12 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
   /** The eligibility engine with the live counters (today's requests for this student, e-mails sent today). */
   async function decide(student, type, settings, t, ctx) {
     return checkEligibility(studentFromRow(student), certTypeFromRow(type), settingsFromRow(settings), t, {
-      ...ctx, requestsToday: await countToday(student.student_id), providerSentToday: await sentToday(),
+      ...ctx, requestsToday: await countToday(student.student_id), providerSentToday: ctx.noMail ? 0 : await sentToday(),   // a download sends no e-mail, so the e-mail quota does not apply
     });
   }
 
   function resolveDelivery(kind, typed, student, settings) {
+    if (kind === 'download') return { email: null };   // produced for the website only: nothing is sent
     if (kind === 'office') return isEmail(settings.office_email) ? { email: settings.office_email.trim() } : { error: 'no_office_email' };
     if (kind === 'typed') return isEmail(typed) ? { email: typed.trim() } : { error: 'bad_typed_email' };
     return isEmail(student.email) ? { email: student.email.trim() } : { error: 'no_student_email' };
@@ -139,12 +143,13 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
     const canOverride = input.override === true && input.actor && ADMIN_ROLES.includes(input.actor.role) && String(input.bypassReason || '').trim().length >= 3;
     if (input.override === true && !canOverride) return { ok: false, code: 'override_forbidden' };
 
-    const decision = await decide(student, type, settings, t, { channel: input.source, callerPhone: input.callerPhone, override: canOverride });
+    const decision = await decide(student, type, settings, t, { channel: input.source, callerPhone: input.callerPhone, override: canOverride, noMail: withStudent.delivery_kind === 'download' });
     if (!decision.ok) {
       const row = await q(db.from('certificate_requests').insert({ ...withStudent, status: 'blocked', block_reason: decision.reason + (decision.detail ? ':' + decision.detail : '') }).select().single());
       return { ok: false, code: 'blocked', reason: decision.reason, ivrPromptKey: decision.ivrPromptKey, request: row };
     }
 
+    const editedText = input.source === 'web' && typeof input.textOverride === 'string' && input.textOverride.trim() ? cleanText(input.textOverride) : '';
     const dest = resolveDelivery(withStudent.delivery_kind, input.deliveryEmail, student, settings);
     if (dest.error) {
       const row = await q(db.from('certificate_requests').insert({ ...withStudent, status: 'blocked', block_reason: dest.error }).select().single());
@@ -152,9 +157,11 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
     }
     const row = await q(db.from('certificate_requests').insert({
       ...withStudent, delivery_email: dest.email, status: 'pending', bypass_reason: decision.overridden ? String(input.bypassReason).trim() : null,
+      // the text as edited on the screen before issuing (web only); the request is flagged so the log shows it was hand-edited
+      ...(editedText ? { text_override: editedText, edited: true } : {}),
     }).select().single());
     if (decision.overridden) await audit(input.actor.email, 'override_eligibility', row.id, { reason: input.bypassReason, wouldBlock: decision.wouldBlock, type: type.code });
-    if (input.source === 'web') await audit(input.actor && input.actor.email, 'manual_issue', row.id, { type: type.code, student: student.student_id, delivery: withStudent.delivery_kind });
+    if (input.source === 'web') await audit(input.actor && input.actor.email, 'manual_issue', row.id, { type: type.code, student: student.student_id, delivery: withStudent.delivery_kind, edited: !!editedText });
     return { ok: true, request: row };
   }
 
@@ -168,7 +175,7 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
   }
 
   /** text + pdf for a student/type. `template` overrides the stored wording (live preview of unsaved edits). */
-  async function buildDocument({ type, studentRow, settings, idLabel, template }) {
+  async function buildDocument({ type, studentRow, settings, idLabel, template, textOverride }) {
     const tpl = template != null ? template : (type.template_html || '');
     let fatherName = '';
     if (usedVars(tpl).includes('שם_האב') && studentRow.student_id !== 'sample') {
@@ -180,7 +187,8 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
     const { vars, missing } = buildVars(student, { schoolYearOverride: settings.school_year_override, orgName: settings.sender_name, scholarshipText: settings.scholarship_text, noScholarshipText: settings.no_scholarship_text },
       now(), { idLabel: idLabel || studentRow.id_kind, fatherName, usesScholarshipText: type.uses_scholarship_text, certName: type.name });
     const { text, unknown } = renderTemplate(tpl, vars, { html: false });
-    return { text: tidyText(text), unknown, missing: missing.filter((k) => usedVars(tpl).includes(k)), vars, student };
+    const edited = typeof textOverride === 'string' && textOverride.trim() ? cleanText(textOverride) : null;
+    return { text: edited != null ? edited : tidyText(text), unknown: edited != null ? [] : unknown, missing: missing.filter((k) => usedVars(tpl).includes(k)), vars, student, edited: edited != null, template_text: tidyText(text) };
   }
 
   async function makePdf({ type, doc, settings }) {
@@ -191,22 +199,22 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
       align: settings.body_align, topMargin: settings.letterhead_top, bottomMargin: settings.letterhead_bottom });
   }
 
-  async function preview({ typeId, typeCode, template, studentId, withPdf, draft }) {
+  async function preview({ typeId, typeCode, template, studentId, withPdf, draft, idLabel, textOverride }) {
     const settings = await getSettings();
     // `draft` = a type that is not saved yet (the editor's "new type"): only its display fields matter for the wording
     const type = draft ? { code: 'draft', name: String(draft.name || 'אישור').slice(0, 120), uses_scholarship_text: draft.uses_scholarship_text === true, template_html: '' } : await getType({ id: typeId, code: typeCode });
     if (!type) return { ok: false, code: 'type_not_found' };
     const studentRow = studentId ? await getStudent(studentId) : sampleStudent;
     if (!studentRow) return { ok: false, code: 'student_not_found' };
-    const doc = await buildDocument({ type, studentRow, settings, template });
-    const out = { ok: true, text: doc.text, unknown: doc.unknown, missing: doc.missing, sample: !studentId };
+    const doc = await buildDocument({ type, studentRow, settings, template, idLabel, textOverride });
+    const out = { ok: true, text: doc.text, templateText: doc.template_text, edited: doc.edited, unknown: doc.unknown, missing: doc.missing, sample: !studentId };
     if (withPdf) { const r = await makePdf({ type: { ...type, name: type.name }, doc, settings }); out.truncated = r.truncated; out.pdfBase64 = toBase64(r.bytes); }
     return out;
   }
 
   async function sendAlert(settings, subject, text) {
-    if (!isEmail(settings.alert_email) || !env.RESEND_API_KEY) return;
-    await sendViaResend(fetchFn, { apiKey: env.RESEND_API_KEY, from: `${settings.sender_name} <${env.RESEND_FROM}>`, to: settings.alert_email.trim(), subject, html: buildEmailHtml({ senderName: settings.sender_name, bodyText: text, signature: '' }), text });
+    if (!isEmail(settings.alert_email) || !mailer.configured) return;
+    await mailer.send({ fromName: settings.sender_name, to: settings.alert_email.trim(), subject, html: buildEmailHtml({ senderName: settings.sender_name, bodyText: text, signature: '' }), text });
   }
 
   async function processRow(row) {
@@ -225,7 +233,7 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
       const studentRow = row.student_id ? await getStudent(row.student_id) : null;
       if (!type || !studentRow) return await fail('type or student no longer exists', true);
 
-      const doc = await buildDocument({ type, studentRow, settings, idLabel: row.id_label });
+      const doc = await buildDocument({ type, studentRow, settings, idLabel: row.id_label, textOverride: row.text_override });
       let pdfBytes = null, pdfPath = row.pdf_path;
       if (pdfPath) pdfBytes = await loadAsset('certificates', pdfPath);
       if (!pdfBytes) {
@@ -235,6 +243,12 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
         const up = await db.storage.from('certificates').upload(pdfPath, pdfBytes, { contentType: 'application/pdf', upsert: true });
         if (up.error) return await fail('storage: ' + up.error.message, false);
         await db.from('certificate_requests').update({ pdf_path: pdfPath }).eq('id', row.id);
+      }
+
+      // "download": the document is for the website only (Storage + a signed link) — no e-mail, no provider quota
+      if (row.delivery_kind === 'download') {
+        await db.from('certificate_requests').update({ status: 'done', error_message: null, attempts: (row.attempts || 0) + 1 }).eq('id', row.id);
+        return { id: row.id, status: 'done' };
       }
 
       // provider's daily quota: keep the request, retry after midnight, alert once a day
@@ -257,8 +271,8 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
       const body = tidyText(renderTemplate(bodyTpl, vars, { html: false }).text);
       const subject = tidyText(renderTemplate(settings.email_subject || '{{שם_אישור}}', vars, { html: false }).text).replace(/\n/g, ' ');
       const signature = renderTemplate(settings.email_signature || '', vars, { html: false }).text;
-      const res = await sendViaResend(fetchFn, {
-        apiKey: env.RESEND_API_KEY, from: `${settings.sender_name} <${env.RESEND_FROM}>`, to: row.delivery_email, subject,
+      const res = await mailer.send({
+        fromName: settings.sender_name, to: row.delivery_email, subject,
         html: buildEmailHtml({ senderName: settings.sender_name, bodyText: body, signature }), text: body + '\n\n' + signature,
         attachments: [{ filename: 'certificate.pdf', content: toBase64(pdfBytes) }],
       });

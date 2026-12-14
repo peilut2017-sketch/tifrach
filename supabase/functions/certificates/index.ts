@@ -3,23 +3,25 @@
 //
 // POST { action, ... } with the signed-in user's JWT (verify_jwt = true).
 //   preview  { typeId|typeCode, template?, studentId?, withPdf? }      staff   → text (+ PDF as base64)
-//   issue    { studentId, typeId|typeCode, idLabel?, deliveryKind, deliveryEmail?, override?, bypassReason? }
+//   issue    { studentId, typeId|typeCode, idLabel?, deliveryKind (student|office|typed|download), deliveryEmail?, textOverride?, override?, bypassReason? }
 //                                                                      staff   (override: admin only, needs a reason)
 //   resend   { requestId, deliveryKind?, deliveryEmail? }              staff
 //   url      { requestId }                                             staff   → signed URL valid for 60 seconds
 //   process  {}                                                        the service-role key only (pg_cron / manual)
 //
 // Staff = editor / admin / superadmin in the app's user list (the same list the website uses).
-// Secrets live in the environment: RESEND_API_KEY, RESEND_FROM (sender address). The service role is used only here.
+// Secrets live in the environment: GMAIL_USER + GMAIL_APP_PASSWORD (Gmail over SMTP) or RESEND_API_KEY + RESEND_FROM. The service role is used only here.
 // All the business rules are in the database; the logic is in ../_shared/cert (unit-tested).
 // ════════════════════════════════════════════════════════════════
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { createService } from "../_shared/cert/service.mjs";
 import { loadFonts } from "../_shared/cert/fonts-data.mjs";
+import { makeSmtp } from "../_shared/cert/gmail.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const GMAIL_USER = Deno.env.get("GMAIL_USER") || "", GMAIL_PASS = Deno.env.get("GMAIL_APP_PASSWORD") || "";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -52,7 +54,8 @@ Deno.serve(async (req) => {
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
   const svc = createService({
     db: admin, fetchFn: fetch, fonts: async () => loadFonts(),
-    env: { RESEND_API_KEY: Deno.env.get("RESEND_API_KEY") || "", RESEND_FROM: Deno.env.get("RESEND_FROM") || "" },
+    env: { RESEND_API_KEY: Deno.env.get("RESEND_API_KEY") || "", RESEND_FROM: Deno.env.get("RESEND_FROM") || "", GMAIL_USER: GMAIL_USER, GMAIL_APP_PASSWORD: GMAIL_PASS },
+    smtp: makeSmtp(GMAIL_USER, GMAIL_PASS),
   });
 
   // queue worker: only the service-role key (pg_cron / an operator), never a browser user
@@ -75,7 +78,7 @@ Deno.serve(async (req) => {
 
   try {
     if (action === "preview") {
-      return json(await svc.preview({ typeId: payload.typeId, typeCode: payload.typeCode, template: typeof payload.template === "string" ? payload.template.slice(0, 20000) : undefined, studentId: payload.studentId, withPdf: !!payload.withPdf, draft: payload.draft && typeof payload.draft === "object" ? payload.draft : undefined }));
+      return json(await svc.preview({ typeId: payload.typeId, typeCode: payload.typeCode, template: typeof payload.template === "string" ? payload.template.slice(0, 20000) : undefined, studentId: payload.studentId, withPdf: !!payload.withPdf, idLabel: payload.idLabel === "passport" ? "passport" : payload.idLabel === "id" ? "id" : undefined, textOverride: typeof payload.textOverride === "string" ? payload.textOverride.slice(0, 20000) : undefined, draft: payload.draft && typeof payload.draft === "object" ? payload.draft : undefined }));
     }
     if (action === "issue") {
       const r: any = await svc.createRequest({

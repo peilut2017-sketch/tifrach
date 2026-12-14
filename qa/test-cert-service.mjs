@@ -78,6 +78,73 @@ await t('PDF text is correct: father from the linked parent donor, scholarship s
   assert.ok(!p2.text.includes('\nמקבל מלגה.')); assert.ok(p2.text.includes('ולא מקבל מלגה.')); assert.ok(p2.text.includes('דרכון AB123'));
   assert.ok(!/\n{3,}/.test(p.text), 'no stacked blank lines');
 });
+
+await t('passport chosen on the form prints "דרכון" (preview and issued document), not ת.ז.', async () => {
+  const { svc, db } = setup();
+  const p = await svc.preview({ typeCode: 'bank', studentId: 'S1', idLabel: 'passport' });
+  assert.ok(p.text.includes('דרכון 12345678') || p.text.includes('דרכון 012345678'), p.text); assert.ok(!p.text.includes('ת.ז.'), p.text);
+  const p2 = await svc.preview({ typeCode: 'bank', studentId: 'S1', idLabel: 'id' }); assert.ok(p2.text.includes('ת.ז. 012345678'));
+  const c = await svc.createRequest(req({ idLabel: 'passport' })); assert.equal(c.request.id_label, 'passport');
+  const sent = []; const doc = await svc.processRow(c.request); assert.equal(doc.status, 'done');
+});
+await t('delivery "download": document stored, nothing e-mailed, no provider quota used, link available', async () => {
+  const { svc, db, sent } = setup({ extra: { students_index: [stu({ email: '' })] } });
+  const c = await svc.createRequest(req({ deliveryKind: 'download' }));   // no e-mail on file: still fine
+  assert.equal(c.ok, true); assert.equal(c.request.delivery_email, null); assert.equal(c.request.delivery_kind, 'download');
+  const r = await svc.processQueue(); assert.deepEqual(r.map((x) => x.status), ['done']);
+  const row = db.tables.certificate_requests[0];
+  assert.equal(sent.length, 0); assert.equal(row.email_sent_at, undefined); assert.ok(db.files['certificates/' + row.pdf_path]);
+  const u = await svc.signedUrl(row.id, web); assert.equal(u.ok, true); assert.equal(u.expiresIn, 60);
+  // the daily e-mail counter is not touched: with a quota of 0 downloads still work
+  const z = setup({ extra: { cert_settings: [{ ...settings, provider_daily_limit: 0 }] } });
+  const zc = await z.svc.createRequest(req({ deliveryKind: 'download' })); assert.equal(zc.ok, true, JSON.stringify(zc)); assert.deepEqual((await z.svc.processQueue()).map((x) => x.status), ['done']);
+});
+await t('download is still subject to eligibility (blocked student → no document)', async () => {
+  const { svc } = setup({ extra: { students_index: [stu({ status: 'עזב' })] } });
+  const c = await svc.createRequest(req({ deliveryKind: 'download' })); assert.equal(c.ok, false); assert.equal(c.reason, 'not_active');
+});
+await t('edited text: stored with a flag, goes into the PDF, e-mail wording unchanged; empty / control characters cleaned', async () => {
+  const { svc, db } = setup();
+  const text = 'שורה ערוכה ידנית\n_ כהן יוסף‮\u0007';
+  const base = await svc.preview({ typeCode: 'bank', studentId: 'S1', withPdf: true });
+  const ed = await svc.preview({ typeCode: 'bank', studentId: 'S1', withPdf: true, textOverride: text });
+  assert.equal(ed.edited, true); assert.ok(ed.text.startsWith('שורה ערוכה ידנית')); assert.ok(!/[‮\u0007]/.test(ed.text)); assert.equal(ed.templateText, base.text, 'the template rendering is still returned, to reset the editor');
+  assert.notEqual(ed.pdfBase64, base.pdfBase64, 'the PDF is built from the edited text');
+  const c = await svc.createRequest(req({ deliveryKind: 'download', textOverride: text })); assert.equal(c.request.edited, true); assert.ok(c.request.text_override.startsWith('שורה ערוכה'));
+  await svc.processQueue();
+  const row = db.tables.certificate_requests[0]; const issued = Buffer.from(db.files['certificates/' + row.pdf_path]);
+  const viaPreview = Buffer.from(ed.pdfBase64, 'base64');
+  assert.equal(issued.length, viaPreview.length, 'the issued PDF equals the previewed edited one'); assert.notEqual(issued.length, Buffer.from(base.pdfBase64, 'base64').length);
+  assert.ok(db.tables.cert_audit_log.some((a) => a.action === 'manual_issue' && a.details.edited === true));
+  const c2 = await svc.createRequest(req({ textOverride: '   ' })); assert.ok(!c2.request.edited, 'blank text = the saved wording');
+});
+await t('the phone line can never carry an edited text', async () => {
+  const { svc } = setup(); const c = await svc.createRequest({ source: 'phone', studentId: 'S1', typeCode: 'bank', deliveryKind: 'student', textOverride: 'x' });
+  assert.ok(!c.request.edited && !c.request.text_override);
+});
+await t('Gmail (SMTP) is used when configured: nodemailer-shaped message, base64 PDF, no Resend call', async () => {
+  const db = fakeDb({ cert_settings: [settings], certificate_types: [TYPE_BANK], students_index: [stu()], app_state: [{ id: 'main', data: blob }], certificate_requests: [], cert_audit_log: [] });
+  const msgs = [], fetched = [];
+  const svc = createService({ db, fetchFn: async (...a) => { fetched.push(a); return { ok: true, json: async () => ({}) }; }, fonts, now: () => NOW,
+    env: { GMAIL_USER: 'office@gmail.com', GMAIL_APP_PASSWORD: 'abcd efgh ijkl mnop', RESEND_API_KEY: 'k', RESEND_FROM: 'a@b.org' }, smtp: async (m) => { msgs.push(m); return { messageId: '<id1>' }; } });
+  await svc.createRequest(req()); assert.deepEqual((await svc.processQueue()).map((x) => x.status), ['done']);
+  assert.equal(fetched.length, 0); assert.equal(msgs.length, 1);
+  assert.deepEqual(msgs[0].from, { name: 'עזר תורה', address: 'office@gmail.com' }); assert.equal(msgs[0].to, 'yosef@example.com');
+  assert.equal(msgs[0].attachments[0].encoding, 'base64'); assert.equal(Buffer.from(msgs[0].attachments[0].content, 'base64').subarray(0, 5).toString(), '%PDF-');
+});
+await t('SMTP errors: wrong password / rejected address are permanent, temporary ones retry; nothing configured is a clear permanent error', async () => {
+  const run = async (err) => {
+    const db = fakeDb({ cert_settings: [settings], certificate_types: [TYPE_BANK], students_index: [stu()], app_state: [{ id: 'main', data: blob }], certificate_requests: [], cert_audit_log: [] });
+    const svc = createService({ db, fetchFn: null, fonts, now: () => NOW, env: { GMAIL_USER: 'o@gmail.com', GMAIL_APP_PASSWORD: 'p' }, smtp: async () => { throw err; } });
+    await svc.createRequest(req()); const r = await svc.processQueue(); return { r: r[0], row: db.tables.certificate_requests[0] };
+  };
+  const a = await run(Object.assign(new Error('Invalid login'), { code: 'EAUTH', responseCode: 535 })); assert.equal(a.row.status, 'failed'); assert.match(a.row.error_message, /EAUTH/);
+  const b = await run(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })); assert.equal(b.row.status, 'pending'); assert.equal(b.r.status, 'retry');
+  const c = await run(Object.assign(new Error('try later'), { responseCode: 421 })); assert.equal(c.row.status, 'pending');
+  const db = fakeDb({ cert_settings: [settings], certificate_types: [TYPE_BANK], students_index: [stu()], app_state: [{ id: 'main', data: blob }], certificate_requests: [], cert_audit_log: [] });
+  const none = createService({ db, fetchFn: null, fonts, now: () => NOW, env: {} }); await none.createRequest(req()); await none.processQueue();
+  assert.equal(db.tables.certificate_requests[0].status, 'failed'); assert.match(db.tables.certificate_requests[0].error_message, /no mail provider/);
+});
 const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 await t('PDF with a full-page letterhead, centred underlined lines, signature and stamp', async () => {
   const pdf = await import('./.cert-build/pdf.mjs'); const f = fd.loadFonts();

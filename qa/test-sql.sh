@@ -15,7 +15,7 @@ if [ -n "$RUN" ]; then PGU=postgres; else PGU="$(id -un)"; fi
 psql_() { $RUN "$PGBIN/psql" -h "$D" -U "$PGU" -d postgres -v ON_ERROR_STOP=1 -q "$@"; }
 psql_ -f "$ROOT/supabase/tests/00_supabase_stubs.sql" >/dev/null
 for f in "$ROOT"/supabase/migrations/*.sql; do psql_ -f "$f" >/dev/null 2>&1 || { echo "FAIL migration $(basename "$f")"; exit 1; }; done
-echo "PASS migrations 0001-0007 apply on an empty database"
+echo "PASS migrations 0001-0008 apply on an empty database"
 # the certificate migration must be re-runnable (people paste it into the SQL editor twice)
 psql_ -f "$ROOT/supabase/migrations/0004_student_certificates.sql" >/dev/null 2>&1 || { echo "FAIL re-running 0004"; exit 1; }
 echo "PASS 0004 is idempotent"

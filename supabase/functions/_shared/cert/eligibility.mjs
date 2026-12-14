@@ -71,7 +71,7 @@ const block = (reason, ivrPromptKey, detail) => ({ ok: false, reason, ivrPromptK
  * `ivrPromptKey` is the only thing the phone ever says — always a generic sentence, never a detail.
  *
  * Order (as specified): status → shiur → age → scholarship → phone match → daily quota → provider quota.
- * ctx (all optional): { channel:'phone'|'web', callerPhone, requestsToday, providerSentToday, override }
+ * ctx (all optional): { channel:'phone'|'web', callerPhone, requestsToday, providerSentToday, noMail (a download: the e-mail quota does not apply), override }
  *   - requestsToday: certificates already produced for this student today (the caller counts them in the DB)
  *   - providerSentToday: e-mails already sent today by the whole system
  *   - override (web only, admin): skip every block; the result is { ok:true, overridden:true, wouldBlock } so
@@ -130,7 +130,7 @@ function evaluate(student, certType, settings, now, ctx) {
     return block('daily_limit', 'חסום_מכסה_יומית', `${ctx.requestsToday || 0}/${dl}`);
   }
   const pl = settings.providerDailyLimit;
-  if (pl != null && Number.isFinite(+pl) && Number(ctx.providerSentToday || 0) >= +pl) {
+  if (!ctx.noMail && pl != null && Number.isFinite(+pl) && Number(ctx.providerSentToday || 0) >= +pl) {
     return block('provider_limit', 'חסום_עומס', `${ctx.providerSentToday || 0}/${pl}`);
   }
   return { ok: true };
