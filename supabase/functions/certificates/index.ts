@@ -14,6 +14,7 @@
 // All the business rules are in the database; the logic is in ../_shared/cert (unit-tested).
 // ════════════════════════════════════════════════════════════════
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { isServiceCall } from "../_shared/cert/auth.mjs";
 import { createService } from "../_shared/cert/service.mjs";
 import { loadFonts } from "../_shared/cert/fonts-data.mjs";
 import { makeSmtp } from "../_shared/cert/gmail.ts";
@@ -31,13 +32,6 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-/** constant-time string compare */
-function safeEqual(a: string, b: string): boolean {
-  const x = new TextEncoder().encode(a), y = new TextEncoder().encode(b);
-  let d = x.length ^ y.length;
-  for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] ?? 0) ^ (y[i] ?? 0);
-  return d === 0;
-}
 
 const STAFF = ["editor", "admin", "superadmin"];
 
@@ -60,7 +54,7 @@ Deno.serve(async (req) => {
 
   // queue worker: only the service-role key (pg_cron / an operator), never a browser user
   if (action === "process") {
-    if (!safeEqual(jwt, SERVICE_ROLE)) return json({ error: "forbidden" }, 403);
+    if (!isServiceCall(jwt, SERVICE_ROLE)) return json({ error: "forbidden" }, 403);
     const results = await svc.processQueue({ limit: Math.min(Number(payload.limit) || 10, 25) });
     return json({ ok: true, processed: results.length, results: results.map((r: any) => ({ id: r.id, status: r.status })) });
   }
