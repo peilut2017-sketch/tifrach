@@ -13,7 +13,7 @@
 | # | פעולה | איך |
 |---|---|---|
 | 1 | מיגרציות 0004 עד 0007 | `supabase db push`, או הדבקה ב-SQL Editor לפי הסדר. ניתן להריץ שוב בבטחה |
-| 2 | פריסת הפונקציות | `supabase functions deploy certificates` · `certificates-ivr` · `maintenance` |
+| 2 | פריסת הפונקציות | `supabase functions deploy certificates` · `certificates-ivr` · `maintenance`; או בלי טרמינל: GitHub → Actions → "Deploy certificate functions" (דורש סוד `SUPABASE_ACCESS_TOKEN` בריפו) |
 | 3 | סודות | סעיף 3 |
 | 4 | הרחבות ו-Vault | Dashboard → Database → Extensions: להפעיל `pg_cron` ו-`pg_net`. Vault: ליצור סוד בשם `service_role_key` עם מפתח ה-service-role של הפרויקט |
 | 5 | משימות מתוזמנות | סעיף 6 |
