@@ -12,8 +12,8 @@
 ## 2. רשימת התקנה (לפי הסדר)
 | # | פעולה | איך |
 |---|---|---|
-| 1 | מיגרציות 0004, 0005, 0006 | `supabase db push`, או הדבקה ב-SQL Editor לפי הסדר. ניתן להריץ שוב בבטחה |
-| 2 | פריסת הפונקציות | `supabase functions deploy certificates` · `certificates-ivr` · `maintenance` |
+| 1 | מיגרציות 0004 עד 0007 | `supabase db push`, או הדבקה ב-SQL Editor לפי הסדר. ניתן להריץ שוב בבטחה |
+| 2 | פריסת הפונקציות | `supabase functions deploy certificates` · `certificates-ivr` · `maintenance`; או בלי טרמינל: GitHub → Actions → "Deploy certificate functions" (דורש סוד `SUPABASE_ACCESS_TOKEN` בריפו) |
 | 3 | סודות | סעיף 3 |
 | 4 | הרחבות ו-Vault | Dashboard → Database → Extensions: להפעיל `pg_cron` ו-`pg_net`. Vault: ליצור סוד בשם `service_role_key` עם מפתח ה-service-role של הפרויקט |
 | 5 | משימות מתוזמנות | סעיף 6 |
@@ -23,6 +23,8 @@
 | 9 | הקלטות והגדרת ימות | סעיפים 4–5 |
 | 10 | שיחת בדיקה | סעיף 7 |
 
+> מיגרציה 0007 מצמצמת הרשאות של פונקציות עזר (לפי ממצאי בדיקת האבטחה של Supabase). 
+>
 > שימו לב: מיגרציה 0006 יוצרת קטגוריית Storage פרטית `backups` ללא שום מדיניות גישה — רק הפונקציה (service-role) כותבת וקוראת בה.
 
 ## 3. סודות ומשתני סביבה
