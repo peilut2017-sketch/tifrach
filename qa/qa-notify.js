@@ -77,7 +77,7 @@ const { chromium } = require('playwright');
     ok('own / already-read messages are silent', cards().length === 0 && window.__osc === 0, cards().length);
     // 8. button state
     renderChatPage(); const b = document.getElementById('waMuteBtn');
-    ok('mute button present and shows bell', !!b && b.textContent === '🔔', b && b.textContent);
+    ok('mute button present and shows bell', !!b && !!b.querySelector('.ic-bell'), b && b.innerHTML);
     return T;
   });
   out.forEach(l => console.log(l));
