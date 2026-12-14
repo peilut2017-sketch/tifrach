@@ -78,7 +78,7 @@ Deno.serve(async (req) => {
       const r: any = await svc.createRequest({
         source: "web", studentId: String(payload.studentId || ""), typeId: payload.typeId, typeCode: payload.typeCode,
         idLabel: payload.idLabel === "passport" ? "passport" : "id",
-        deliveryKind: ["student", "office", "typed"].includes(payload.deliveryKind) ? payload.deliveryKind : "student",
+        deliveryKind: ["student", "office", "typed", "download"].includes(payload.deliveryKind) ? payload.deliveryKind : "student",
         deliveryEmail: payload.deliveryEmail, actor, override: payload.override === true, bypassReason: payload.bypassReason,
       });
       if (r.ok) await svc.processQueue({ limit: 1, onlyId: r.request.id }); // deliver now; the cron picks it up if this fails
