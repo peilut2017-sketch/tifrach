@@ -37,6 +37,39 @@ export async function sendViaResend(fetchFn, { apiKey, from, to, subject, html, 
   return { ok: false, status: res.status, error: `resend ${res.status}: ${String(msg).slice(0, 160)}`, retry: res.status === 429 || res.status >= 500 };
 }
 
+/**
+ * SMTP (Gmail with an app password). `smtp(message)` is injected: in the Edge Function it is nodemailer's sendMail, in the tests a local SMTP server.
+ * The message has the nodemailer shape; the attachment is base64.
+ */
+export async function sendViaSmtp(smtp, { from, to, subject, html, text, attachments }) {
+  try {
+    const info = await smtp({
+      from, to, subject, html, text,
+      attachments: (attachments || []).map((a) => ({ filename: a.filename, content: a.content, encoding: 'base64', contentType: 'application/pdf' })),
+    });
+    return { ok: true, id: (info && info.messageId) || null };
+  } catch (e) {
+    const code = e && e.code, rc = e && e.responseCode;
+    // a wrong app password / a rejected recipient will not fix itself; network trouble and 4xx (temporary) will
+    const permanent = code === 'EAUTH' || code === 'EENVELOPE' || (rc >= 500 && rc < 600);
+    return { ok: false, error: `smtp ${code || rc || 'error'}: ${String((e && e.message) || e).slice(0, 160)}`, retry: !permanent };
+  }
+}
+
+/**
+ * Chooses the mail provider from the environment: Gmail (GMAIL_USER + GMAIL_APP_PASSWORD, needs an `smtp` function) wins, otherwise Resend.
+ * Returns { provider, send({ fromName, to, subject, html, text, attachments }) }.
+ */
+export function createMailer({ env = {}, fetchFn, smtp }) {
+  if (env.GMAIL_USER && env.GMAIL_APP_PASSWORD && typeof smtp === 'function') {
+    return { provider: 'gmail', configured: true, send: (m) => sendViaSmtp(smtp, { ...m, from: { name: m.fromName, address: env.GMAIL_USER } }) };
+  }
+  if (env.RESEND_API_KEY) {
+    return { provider: 'resend', configured: true, send: (m) => sendViaResend(fetchFn, { apiKey: env.RESEND_API_KEY, ...m, from: `${m.fromName} <${env.RESEND_FROM}>` }) };
+  }
+  return { provider: 'none', configured: false, send: async () => ({ ok: false, error: 'no mail provider configured (set GMAIL_USER + GMAIL_APP_PASSWORD, or RESEND_API_KEY + RESEND_FROM)', retry: false }) };
+}
+
 export function toBase64(bytes) {
   let s = ''; const CH = 0x8000;
   for (let i = 0; i < bytes.length; i += CH) s += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));

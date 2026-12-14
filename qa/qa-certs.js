@@ -118,6 +118,50 @@ window.supabase = { createClient: () => {
     ok('override + typed e-mail sent', c2.override === true && c2.bypassReason === 'בקשת הרב' && c2.deliveryKind === 'typed' && c2.deliveryEmail === 'me@site.com', c2);
     certPickStudent('FR2'); ok('passport student preselects passport label', document.getElementById('ce_label').value === 'passport', '');
 
+    // 2b. one screen: live preview + edit + print + download (no e-mail)
+    const PDFB64 = btoa('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF');
+    S.fn.preview = r => ({ ok: true, text: r.textOverride || 'שורה ראשונה\n\nשורה שנייה', templateText: 'שורה ראשונה\n\nשורה שנייה', edited: !!r.textOverride, missing: [], pdfBase64: PDFB64 });
+    ok('preview panel starts empty', document.getElementById('ce_pmain').style.display === 'none' && document.getElementById('ce_pempty').style.display !== 'none', '');
+    certPickStudent('FR1'); document.getElementById('ce_type').value = 'T1'; document.getElementById('ce_label').value = 'id';
+    S.calls.length = 0; await certIssuePreview(); await wait(50);
+    ok('preview appears in the same screen with the PDF', document.getElementById('ce_pmain').style.display !== 'none' && /^blob:/.test(document.getElementById('ce_pdf').src) && document.getElementById('ce_text').value.startsWith('שורה ראשונה'), document.getElementById('ce_pdf').src);
+    const pb1 = S.calls.filter(x => x.body.action === 'preview').pop().body;
+    ok('preview sends the student, the type and the ID label', pb1.studentId === 'FR1' && pb1.typeId === 'T1' && pb1.idLabel === 'id' && pb1.withPdf === true && pb1.textOverride === undefined, pb1);
+    document.getElementById('ce_label').value = 'passport'; document.getElementById('ce_label').dispatchEvent(new Event('change')); await wait(80);
+    ok('switching to passport redraws the preview with the passport label', S.calls.filter(x => x.body.action === 'preview').pop().body.idLabel === 'passport', '');
+    document.getElementById('ce_label').value = 'id'; document.getElementById('ce_label').dispatchEvent(new Event('change')); await wait(80);
+    const eta = document.getElementById('ce_text');
+    eta.value = 'נוסח ערוך'; eta.dispatchEvent(new Event('input'));
+    ok('editing shows the edited badge at once', document.getElementById('ce_edbadge').style.display !== 'none' && !document.getElementById('ce_reset').disabled, '');
+    await wait(1000);
+    ok('editing re-renders the PDF with the edited text (debounced)', S.calls.filter(x => x.body.action === 'preview').pop().body.textOverride === 'נוסח ערוך', S.calls.filter(x => x.body.action === 'preview').map(x => x.body.textOverride));
+    ok('delivery list offers an on-site download', [...document.querySelectorAll('#ce_dkind option')].some(o => o.value === 'download' && /הורדה באתר/.test(o.textContent)), '');
+    document.getElementById('ce_dkind').value = 'download'; document.getElementById('ce_dkind').dispatchEvent(new Event('change'));
+    ok('button says "issue and download" for downloads', /הפק והורד/.test(document.getElementById('ce_go').textContent) && document.getElementById('ce_email').style.display === 'none', document.getElementById('ce_go').textContent);
+    const opened = []; const realOpen = window.open; window.open = u => { opened.push(u); return null; };
+    const realFetch = window.fetch; window.fetch = () => Promise.reject(new Error('blocked'));
+    S.fn.issue = { ok: true, request: { id: 'RD', status: 'done', delivery_email: null } }; S.fn.url = { ok: true, url: 'https://files.example/x.pdf' };
+    S.calls.length = 0; await certIssue(); await wait(50);
+    const di = S.calls.find(x => x.body.action === 'issue').body;
+    ok('download issue: kind=download, no e-mail, edited text travels', di.deliveryKind === 'download' && di.textOverride === 'נוסח ערוך' && di.studentId === 'FR1' && di.typeId === 'T1', di);
+    ok('download: success message + file requested (falls back to opening the signed URL)', /הופק/.test(document.getElementById('ce_res').textContent) && S.calls.some(x => x.body.action === 'url' && x.body.requestId === 'RD') && opened.includes('https://files.example/x.pdf'), [document.getElementById('ce_res').textContent, opened]);
+    let printed = 0; const realPrint = window.certPrintPanel; window.certPrintPanel = () => { printed++; };
+    S.calls.length = 0; await certIssue({ kind: 'download', print: true }); await wait(30);
+    ok('"issue and print" logs a download and then prints the preview', printed === 1 && S.calls.find(x => x.body.action === 'issue').body.deliveryKind === 'download', S.calls.map(x => x.body.action));
+    window.certPrintPanel = realPrint; window.fetch = realFetch; window.open = realOpen;
+    certTextReset(); await wait(900);
+    ok('reset restores the saved wording and hides the badge', document.getElementById('ce_text').value.startsWith('שורה ראשונה') && document.getElementById('ce_edbadge').style.display === 'none', document.getElementById('ce_text').value);
+    eta.value = 'שוב ערוך'; eta.dispatchEvent(new Event('input')); await wait(900);
+    document.getElementById('ce_type').value = 'T2'; document.getElementById('ce_type').dispatchEvent(new Event('change')); await wait(100);
+    ok('changing the selection drops a manual edit (it belonged to another document)', document.getElementById('ce_text').value.startsWith('שורה ראשונה') && document.getElementById('ce_edbadge').style.display === 'none', '');
+    document.getElementById('ce_dkind').value = 'student'; document.getElementById('ce_dkind').dispatchEvent(new Event('change'));
+    ok('normal delivery keeps the send button', /הפק ושלח/.test(document.getElementById('ce_go').textContent), '');
+    // the page is its own sidebar entry, no longer inside the fundraising group
+    ok('"אישורי תלמיד" is a top-level sidebar page', !document.getElementById('sbdd-fundraising').contains(document.getElementById('sb-certs')) && !!document.querySelector('#sb-certs .sb-icon i[class^="ic-"]'), '');
+    showPage('certs'); ok('current page is marked in the sidebar', document.getElementById('sb-certs').classList.contains('active') && document.getElementById('sb-certs').getAttribute('aria-current') === 'page' && !document.getElementById('sb-fundraising-group').classList.contains('has-active'), '');
+    showPage('groups'); ok('a page inside a group lights the group icon', document.getElementById('sb-fundraising-group').classList.contains('has-active') && document.getElementById('sb-groups').classList.contains('active'), '');
+    showPage('certs'); await wait(100); switchCertTab('issue'); await wait(50);
+
     // 3. log
     switchCertTab('log'); await wait(150);
     ok('log shows all rows', document.querySelectorAll('#cl_rows tr').length === 3, document.getElementById('cl_count').textContent);
@@ -243,6 +287,16 @@ window.supabase = { createClient: () => {
     ok('parameters saved: numbers, booleans, separators stripped', ipu && ipu.p.ivr_params.id_timeout === 12 && ipu.p.ivr_params.choose_destination === false && ipu.p.ivr_params.mail_keyboard === 'EmailKeyboard1' && ipu.p.ivr_params.read_display === 'NO', ipu);
     window.confirm = () => true; await resetCertIvrParams();
     ok('reset writes the defaults', JSON.stringify(S.updates.filter(u => u.t === 'cert_settings' && u.p.ivr_params).pop().p.ivr_params) === JSON.stringify(srv.defaults), '');
+
+    // 5b. the log marks downloads and hand-edited documents and offers a download
+    S.tables.certificate_requests = [{ id: 'RD1', requested_at: ago(1), source: 'web', student_snapshot: { name: 'כהן יוסף', shiur: 'ג' }, certificate_type_id: 'T1', status: 'done', delivery_kind: 'download', delivery_email: null, edited: true, pdf_path: '2026/RD1.pdf' }];
+    switchCertTab('log'); await wait(150);
+    const lg = document.getElementById('cl_rows').textContent;
+    ok('log: download target + edited badge', /הורדה באתר/.test(lg) && /נערך ידנית/.test(lg), lg);
+    ok('log: a download button for rows that have a file', !!document.querySelector('#cl_rows button[onclick^="certDownloadFromLog"]'), '');
+    S.calls.length = 0; const _o = window.open, _f = window.fetch; window.open = () => null; window.fetch = () => Promise.reject(new Error('x')); S.fn.url = { ok: true, url: 'https://files.example/y.pdf' };
+    certDownloadFromLog('RD1'); await wait(50); window.open = _o; window.fetch = _f;
+    ok('log download asks for a signed URL of that request', S.calls.some(x => x.body.action === 'url' && x.body.requestId === 'RD1'), S.calls);
 
     // 6. roles
     setRole('editor'); _ce.tab = 'types'; await renderCertsPage();
