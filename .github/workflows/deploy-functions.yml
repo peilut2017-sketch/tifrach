@@ -34,8 +34,8 @@ jobs:
         with:
           version: latest
       - name: Deploy certificates
-        run: supabase functions deploy certificates --project-ref "$PROJECT_REF"
+        run: supabase functions deploy certificates --project-ref "$PROJECT_REF" --yes
       - name: Deploy certificates-ivr
-        run: supabase functions deploy certificates-ivr --project-ref "$PROJECT_REF"
+        run: supabase functions deploy certificates-ivr --project-ref "$PROJECT_REF" --yes
       - name: Deploy maintenance
-        run: supabase functions deploy maintenance --project-ref "$PROJECT_REF"
+        run: supabase functions deploy maintenance --project-ref "$PROJECT_REF" --yes
