@@ -37,6 +37,8 @@ const EXPORT_ONLY = ['openReportsModal','openLabelsWizard','openSendEmailModal',
   const MATRIX = [
     ['viewer', [['edit', EDIT_ONLY], ['admin', ADMIN_ONLY], ['import', IMPORT_ONLY], ['export', EXPORT_ONLY]]],
     ['editor', [['admin', ADMIN_ONLY], ['import', IMPORT_ONLY]]],
+    // "certificates only": may issue certificates (certIssue is allowed), nothing else
+    ['certs', [['edit', EDIT_ONLY.filter(n => n !== 'certIssue')], ['admin', ADMIN_ONLY], ['import', IMPORT_ONLY], ['export', EXPORT_ONLY]]],
   ];
   for (const [role, sets] of MATRIX) {
     for (const [perm, fns] of sets) {
@@ -63,6 +65,30 @@ const EXPORT_ONLY = ['openReportsModal','openLabelsWizard','openSendEmailModal',
       ok(`${role}/${perm} actions refuse without throwing`, res.threw.length === 0, res.threw);
     }
   }
+
+  // the certificates-only role: one page, no navigation to anything else
+  const co = await page.evaluate(async () => {
+    const real = currentUser.role; currentUser.role = 'certs'; setupNavForRole();
+    const vis = id => { const e = document.getElementById(id); return !!e && getComputedStyle(e).display !== 'none'; };
+    const out = {};
+    for (const p of ['dash', 'donors', 'messages', 'admin', 'donations']) { showPage(p); out[p] = window._currentPage; }
+    openGlobalSearch(); out.searchOpen = document.getElementById('globalSearchOverlay').classList.contains('open');
+    await new Promise(r => setTimeout(r, 300));
+    out.tabsHidden = getComputedStyle(document.getElementById('certTabs')).display === 'none';
+    out.sidebar = ['sb-certs', 'sb-dash', 'sb-donors-group', 'sb-donations-group', 'sb-messages-group', 'sb-admin-group', 'sb-campaign', 'sb-fundraising-group'].map(i => i + ':' + vis(i));
+    out.searchBtn = vis('topSearchBtn');
+    out.can = { certs: can('certs'), edit: can('edit'), export: can('export'), admin: can('admin') };
+    out.label = ROLES.certs;
+    currentUser.role = real; setupNavForRole(); showPage('dash');
+    out.backToNormal = vis('sb-dash') && !document.body.classList.contains('role-certs');
+    return out;
+  });
+  ok('certs role: every page request lands on the certificates page', ['dash', 'donors', 'messages', 'admin', 'donations'].every(p => co[p] === 'certs'), co);
+  ok('certs role: global search stays closed, button hidden', !co.searchOpen && !co.searchBtn, co);
+  ok('certs role: only the certificates item is in the sidebar', co.sidebar.join() === 'sb-certs:true,sb-dash:false,sb-donors-group:false,sb-donations-group:false,sb-messages-group:false,sb-admin-group:false,sb-campaign:false,sb-fundraising-group:false', co.sidebar);
+  ok('certs role: no tabs (issue screen only)', co.tabsHidden, co);
+  ok('certs role: permissions are certificates only', co.can.certs && !co.can.edit && !co.can.export && !co.can.admin && co.label === 'אישורי תלמיד בלבד', co.can);
+  ok('leaving the role restores the normal navigation', co.backToNormal, co);
 
   // a superadmin is still allowed through
   const allowed = await page.evaluate(() => {

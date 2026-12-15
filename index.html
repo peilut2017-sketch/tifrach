@@ -838,12 +838,17 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .ce-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:420px;color:var(--muted);text-align:center;padding:20px;font-size:14px;line-height:1.6}
 .ce-pbody{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);min-height:640px}
 .ce-pbody iframe{width:100%;height:100%;min-height:640px;border:0;background:#e5e7eb;display:block}
+.ce-pages{background:#e5e7eb;padding:10px;display:flex;flex-direction:column;gap:10px;align-items:center;min-width:0;overflow:hidden}
+.ce-pages canvas{width:100%;height:auto;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.25);display:block}
+.ce-pages .ce-pnote{font-size:13px;color:var(--muted);padding:30px 10px;text-align:center}
 .ce-pbody.noedit{grid-template-columns:minmax(0,1fr)}.ce-pbody.noedit .ce-edit{display:none}
 .ce-edit{padding:12px 14px;border-inline-start:1px solid var(--border);background:var(--stone-50)}
 .ce-edit textarea{width:100%;min-height:300px;font-family:'Heebo',sans-serif;font-size:14px;line-height:1.6;resize:vertical;direction:rtl}
 .ce-legend{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.5}
 .ce-legend code{background:#fff;border:1px solid var(--border);border-radius:4px;padding:0 4px}
 @media(max-width:1100px){.ce-wrap{grid-template-columns:1fr}.ce-pbody{grid-template-columns:1fr}.ce-edit{border-inline-start:0;border-top:1px solid var(--border)}.ce-pbody iframe{min-height:480px}}
+/* the certificates-only role sees the certificates page and nothing else */
+body.role-certs .sb-nav > :not(#sb-certs),body.role-certs #topMsgBadge,body.role-certs #topSearchBtn,body.role-certs #chatPushHost,body.role-certs .topbar-nav{display:none!important}
 /* ══ SIDEBAR NAV — light, modern ══ */
 /* overflow-x:clip (not hidden) so the sticky topbar keeps working: a flex child
    with the default min-width:auto could not shrink below its content, the page grew
@@ -1449,7 +1454,7 @@ const EMOJI_ICON = {"✕":"ic-x","❌":"ic-x","✖":"ic-x","✗":"ic-x","✓":"i
       <button id="mobileNavBtn" onclick="toggleMobileNav()" title="תפריט" aria-label="תפריט" style="background:var(--stone-50);border:1px solid var(--stone-200);color:var(--ink);border-radius:8px;width:36px;height:36px;font-size:18px;cursor:pointer;align-items:center;justify-content:center">☰</button>
       <div class="user-pill" id="topUserPill"><span id="topUserName"></span><span class="role-badge" id="topUserRole"></span></div>
       <button id="refreshBtn" onclick="manualRefresh()" title="רענן נתונים מהשרת" style="background:var(--stone-50);border:1px solid var(--stone-200);color:var(--stone-600);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;font-family:'Heebo',sans-serif;display:flex;align-items:center;gap:5px;transition:all .2s"><i class=ic-refresh-cw style="width:14px;height:14px"></i> <span>רענן</span></button>
-      <button onclick="openGlobalSearch()" title="חיפוש גלובלי (Ctrl+K)" style="background:var(--stone-50);border:1px solid var(--stone-200);color:var(--stone-600);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;font-family:'Heebo',sans-serif;display:flex;align-items:center;gap:5px;transition:all .2s">🔍 <span>חיפוש</span> <kbd style="font-size:10px;color:var(--muted);background:#fff;border:1px solid var(--border);border-radius:4px;padding:0 4px">Ctrl+K</kbd></button>
+      <button id="topSearchBtn" onclick="openGlobalSearch()" title="חיפוש גלובלי (Ctrl+K)" style="background:var(--stone-50);border:1px solid var(--stone-200);color:var(--stone-600);border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;font-family:'Heebo',sans-serif;display:flex;align-items:center;gap:5px;transition:all .2s">🔍 <span>חיפוש</span> <kbd style="font-size:10px;color:var(--muted);background:#fff;border:1px solid var(--border);border-radius:4px;padding:0 4px">Ctrl+K</kbd></button>
     </div>
     <div class="topbar-brand"><img class="app-logo" alt="עזר תורה" src="" style="height:34px;margin-left:8px;border-radius:4px"> עזר תורה <span>| תושיה תפרח</span> <span style="font-size:10px;font-family:monospace;font-weight:600;color:var(--stone-600);background:var(--stone-100);padding:1px 7px;border-radius:10px">v30 ☁️</span></div>
     <div style="display:flex;align-items:center;gap:8px">
@@ -4045,7 +4050,7 @@ const EMOJI_ICON = {"✕":"ic-x","❌":"ic-x","✖":"ic-x","✗":"ic-x","✓":"i
           <input class="form-control" id="cu_email" type="email" placeholder="מייל" dir="ltr">
           <input class="form-control" id="cu_name" placeholder="שם לתצוגה">
           <input class="form-control" id="cu_pass" type="text" placeholder="סיסמה ראשונית (8+ תווים)" dir="ltr">
-          <select class="form-control" id="cu_role" aria-label="הרשאה"><option value="viewer">מבקר</option><option value="editor">עורך</option><option value="admin">מנהל</option><option value="superadmin">מנהל ראשי</option></select>
+          <select class="form-control" id="cu_role" aria-label="הרשאה"><option value="viewer">מבקר</option><option value="certs">אישורי תלמיד בלבד</option><option value="editor">עורך</option><option value="admin">מנהל</option><option value="superadmin">מנהל ראשי</option></select>
         </div>
         <div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap">
           <button class="btn btn-navy btn-sm" id="cu_btn" onclick="createAuthUser()">צור משתמש</button>
@@ -5164,7 +5169,7 @@ try {
   });
 } catch(e) {}
 
-const ROLES = { superadmin:'מנהל ראשי', admin:'מנהל', editor:'עורך', viewer:'מבקר' };
+const ROLES = { superadmin:'מנהל ראשי', admin:'מנהל', editor:'עורך', viewer:'מבקר', certs:'אישורי תלמיד בלבד' };
 
 // One place to say "this action needs a role". Roles are enforced in the
 // client (see supabase/README → מודל ההרשאות), so every write path has to ask
@@ -5184,6 +5189,7 @@ function can(p) {
   if (p === 'import') return ['superadmin','admin'].includes(r);
   if (p === 'admin') return ['superadmin','admin'].includes(r);
   if (p === 'superadmin') return r === 'superadmin';
+  if (p === 'certs') return ['superadmin','admin','editor','certs'].includes(r);   // produce student certificates
   return false;
 }
 
@@ -5208,11 +5214,13 @@ function checkVersionUpgrade() {
 }
 
 function setupNavForRole() {
+  // "certificates only": one page, nothing else (CSS hides the rest of the chrome; showPage refuses other pages)
+  document.body.classList.toggle('role-certs', !!currentUser && currentUser.role === 'certs');
   const hide = (id, cond) => { const el = document.getElementById(id); if (el) el.style.display = cond ? 'none' : ''; };
   hide('navAdmin', !can('admin'));
   hide('sb-admin', !can('admin'));
   hide('sb-bulk-email', !can('admin'));      // bulk email is an admin action
-  hide('sb-certs', !can('edit'));            // certificates: staff only (viewers get nothing — RLS also blocks them)
+  hide('sb-certs', !can('certs'));           // certificates: staff + the certificates-only role (viewers get nothing — RLS also blocks them)
   hide('sb-exportwiz', !can('export'));      // viewers: view-only, no export center
   hide('sb-add-donor', !can('edit'));
   hide('sb-add-donation', !can('edit'));
@@ -5579,6 +5587,7 @@ function _donorFromHash() { const m = /[#&?]donor=([\w-]+)/.exec(location.hash |
 // deleted donor never re-opens something later on.
 let _pendingDeepDonor = null, _pendingDeepDonorUntil = 0;
 function _applyHash() {
+  if (currentUser && currentUser.role === 'certs') return;
   const p = _pageFromHash(); if (p && p !== window._currentPage) showPage(p);
   const d = _donorFromHash();
   if (!d) { _pendingDeepDonor = null; return; }
@@ -5597,6 +5606,7 @@ window.addEventListener('popstate', () => { if (currentUser) _applyHash(); });
 function showPage(name) {
   closeMobileNav();
   if (!PAGE_IDS.includes(name)) name = 'dash';
+  if (currentUser && currentUser.role === 'certs') name = 'certs';          // the certificates-only role has no other page
   if (name === 'admin' && typeof can === 'function' && !can('admin')) name = 'dash';
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
@@ -7181,7 +7191,7 @@ async function createAuthUser() {
   btn.disabled=false;
 }
 function renderUsersTable(){
-  const roles=[{v:'superadmin',l:'מנהל ראשי'},{v:'admin',l:'מנהל'},{v:'editor',l:'עורך'},{v:'viewer',l:'מבקר'}];
+  const roles=[{v:'superadmin',l:'מנהל ראשי'},{v:'admin',l:'מנהל'},{v:'editor',l:'עורך'},{v:'viewer',l:'מבקר'},{v:'certs',l:'אישורי תלמיד בלבד'}];
   const isSA = can('superadmin');
   document.getElementById('usersBody').innerHTML=_usersDraft.map((u,i)=>`<tr>
     <td><input class="form-control" type="email" value="${escHtml(u.email||u.username||'')}" oninput="_usersDraft[${i}].email=this.value;_usersDraft[${i}].username=this.value" style="width:160px" placeholder="user@example.com" ${!isSA?'readonly':''}></td>
@@ -8549,6 +8559,9 @@ async function certLoad() {
 }
 async function renderCertsPage() {
   const admin = can('admin');
+  const only = !!currentUser && currentUser.role === 'certs';
+  const tabs = document.getElementById('certTabs'); if (tabs) tabs.style.display = only ? 'none' : '';
+  if (only) _ce.tab = 'issue';
   document.querySelectorAll('#certTabs [data-admin]').forEach(b => { b.style.display = admin ? '' : 'none'; });
   if (!admin && (_ce.tab === 'types' || _ce.tab === 'settings' || _ce.tab === 'ivr')) _ce.tab = 'issue';
   if (!_ce.loaded) await certLoad();
@@ -8620,6 +8633,7 @@ function renderCertIssue() {
     <div id="ce_pempty" class="ce-empty"><i class=ic-file-text style="width:44px;height:44px;opacity:.35"></i><div>בחר תלמיד וסוג אישור ולחץ ״תצוגה מקדימה״.<br>כאן יוצג המסמך עצמו, ואפשר לערוך את הנוסח (עיפרון), להוריד ולהדפיס.</div></div>
     <div id="ce_pmain" class="ce-pbody noedit" style="display:none">
       <iframe id="ce_pdf" title="תצוגה מקדימה של המסמך"></iframe>
+      <div id="ce_pages" class="ce-pages" style="display:none" role="img" aria-label="תצוגה מקדימה של המסמך"></div>
       <div class="ce-edit" id="ce_edit">
         <label class="form-label" for="ce_text">עריכת נוסח המסמך</label>
         <textarea id="ce_text" class="form-control" rows="14" oninput="certTextInput()" spellcheck="false"></textarea>
@@ -8690,7 +8704,7 @@ function _certIssueArgs() {
   if (_ce.pv && ta && _ce.pv.key === _certKey() && ta.value !== _ce.pv.base && ta.value.trim()) a.textOverride = ta.value;
   return a;
 }
-function _certDropPreviewUrl() { if (_ce.pvUrl) { try { URL.revokeObjectURL(_ce.pvUrl); } catch (e) { /* ignore */ } _ce.pvUrl = null; } }
+function _certDropPreviewUrl() { _ce.pvBytes = null; if (_ce.pvUrl) { try { URL.revokeObjectURL(_ce.pvUrl); } catch (e) { /* ignore */ } _ce.pvUrl = null; } }
 async function certIssuePreview(opts) {
   const a = _certIssueArgs(); if (!a) return;
   const keep = !!(opts && opts.keepEdit);
@@ -8711,14 +8725,73 @@ async function certIssuePreview(opts) {
   _ceEl('ce_pvwarn').innerHTML = (r.missing && r.missing.length ? `<div style="color:var(--danger)">חסרים נתונים לנוסח זה: ${escHtml(r.missing.join(', '))}</div>` : '')
     + (r.truncated ? '<div style="color:var(--danger)">הטקסט ארוך מדי לעמוד אחד</div>' : '');
   _certShowPdf(r.pdfBase64);
+  if (!keep && _certPhonePreview()) { const pn = _ceEl('ce_panel'); if (pn && pn.scrollIntoView) pn.scrollIntoView({ block: 'start', behavior: 'smooth' }); }   // phone: the document is below the form
+}
+// Phones: the built-in PDF viewer in an <iframe> shows the page at full size (cut off at the edge) or not at all,
+// so on a phone the pages are drawn onto canvases scaled to the screen width (pdf.js, loaded on demand).
+// Desktop keeps the browser's own viewer (zoom, search, print).
+const _CE_PDFJS = { src: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', worker: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js',
+  sri: 'sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e' };
+function _certPhonePreview() { try { return matchMedia('(max-width: 900px), (pointer: coarse)').matches; } catch (e) { return false; } }
+function _certLoadPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (_ce.pdfjsP) return _ce.pdfjsP;
+  _ce.pdfjsP = new Promise((res, rej) => {
+    const sc = document.createElement('script'); sc.src = _CE_PDFJS.src; sc.integrity = _CE_PDFJS.sri; sc.crossOrigin = 'anonymous';
+    sc.onload = () => { try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = _CE_PDFJS.worker; res(window.pdfjsLib); } catch (e) { rej(e); } };
+    sc.onerror = () => rej(new Error('pdf.js failed to load'));
+    document.head.appendChild(sc);
+  }).catch(e => { _ce.pdfjsP = null; throw e; });
+  return _ce.pdfjsP;
+}
+async function _certDrawPages() {
+  const host = _ceEl('ce_pages'), bytes = _ce.pvBytes; if (!host || !bytes) return;
+  const seq = (_ce.drawSeq = (_ce.drawSeq || 0) + 1);
+  try {
+    const lib = await _certLoadPdfJs();
+    const doc = await lib.getDocument({ data: bytes.slice() }).promise;
+    if (seq !== _ce.drawSeq) return;
+    const width = Math.max(200, host.clientWidth - 20), dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const frag = document.createDocumentFragment();
+    for (let i = 1; i <= doc.numPages; i++) {
+      const pg = await doc.getPage(i), v1 = pg.getViewport({ scale: 1 }), k = width / v1.width, vp = pg.getViewport({ scale: k * dpr });
+      const cv = document.createElement('canvas'); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+      await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+      if (seq !== _ce.drawSeq) return;
+      frag.appendChild(cv);
+    }
+    host.replaceChildren(frag); host.dataset.w = String(Math.round(width));
+  } catch (e) {
+    if (seq !== _ce.drawSeq) return;
+    // no pdf.js (offline / blocked): fall back to the browser's own viewer and a clear way to open the file
+    host.style.display = 'none'; const f = _ceEl('ce_pdf'); if (f) f.style.display = '';
+    toastWarn('תצוגת העמוד בטלפון לא נטענה — אפשר לפתוח את המסמך במסך מלא');
+  }
 }
 function _certShowPdf(b64) {
   if (!b64) return;
   const bin = atob(b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
   _certDropPreviewUrl();
+  _ce.pvBytes = arr;
   _ce.pvUrl = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' }));
-  const f = _ceEl('ce_pdf'); if (f) f.src = _ce.pvUrl + '#navpanes=0';
+  const f = _ceEl('ce_pdf'), pages = _ceEl('ce_pages');
+  if (_certPhonePreview() && pages) {
+    if (f) { f.style.display = 'none'; f.removeAttribute('src'); }
+    pages.style.display = ''; if (!pages.firstChild) pages.innerHTML = '<div class="ce-pnote">טוען את המסמך…</div>';
+    _certDrawPages();
+  } else {
+    if (pages) pages.style.display = 'none';
+    if (f) { f.style.display = ''; f.src = _ce.pvUrl + '#navpanes=0'; }
+  }
 }
+// turning the phone / resizing: draw the pages again at the new width
+window.addEventListener('resize', () => {
+  clearTimeout(_ce.resizeT);
+  _ce.resizeT = setTimeout(() => {
+    const pages = _ceEl('ce_pages'); if (!pages || pages.style.display === 'none' || !_ce.pvBytes) return;
+    if (Math.abs((pages.clientWidth - 20) - Number(pages.dataset.w || 0)) > 8) _certDrawPages();
+  }, 250);
+});
 // the editor stays closed after "preview"; the pencil opens it next to the document
 function certToggleEdit(force) {
   _ce.editOpen = typeof force === 'boolean' ? force : !_ce.editOpen;
@@ -8751,7 +8824,8 @@ async function certFlushPreview() {
 function certOpenPreview() { if (_ce.pvUrl) window.open(_ce.pvUrl, '_blank', 'noopener'); else toastWarn('אין מסמך לתצוגה — הפק תצוגה מקדימה קודם'); }
 function certPrintPanel() {
   const f = _ceEl('ce_pdf');
-  if (!f || !_ce.pvUrl) { toastWarn('אין מסמך להדפסה — הפק תצוגה מקדימה קודם'); return; }
+  if (!_ce.pvUrl) { toastWarn('אין מסמך להדפסה — הפק תצוגה מקדימה קודם'); return; }
+  if (!f || f.style.display === 'none') { window.open(_ce.pvUrl, '_blank', 'noopener'); return; }   // phone: print from the viewer of the opened file
   try { f.contentWindow.focus(); f.contentWindow.print(); }
   catch (e) { window.open(_ce.pvUrl, '_blank', 'noopener'); }
 }
@@ -8786,7 +8860,7 @@ function certDownloadFromLog(id) {
 }
 async function certIssue(opts) {
   opts = opts || {};
-  if (!needRole('edit', 'להפיק אישורים')) return;
+  if (!needRole('certs', 'להפיק אישורים')) return;
   if (_ce.busy) return;
   await certFlushPreview();
   const a = _certIssueArgs(); if (!a) return;
@@ -15945,6 +16019,7 @@ function initGlobalSearch() {
 }
 
 function openGlobalSearch() {
+  if (currentUser && currentUser.role === 'certs') return;      // searches donors: not for the certificates-only role
   document.getElementById('globalSearchOverlay').classList.add('open');
   setTimeout(()=>document.getElementById('globalSearchInput').focus(),50);
   runGlobalSearch();

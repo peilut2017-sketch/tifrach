@@ -95,6 +95,9 @@ await t('delivery "download": document stored, nothing e-mailed, no provider quo
   const row = db.tables.certificate_requests[0];
   assert.equal(sent.length, 0); assert.equal(row.email_sent_at, undefined); assert.ok(db.files['certificates/' + row.pdf_path]);
   const u = await svc.signedUrl(row.id, web); assert.equal(u.ok, true); assert.equal(u.expiresIn, 60);
+  // a certificate-issuer-only user opens only their own certificates
+  assert.equal((await svc.signedUrl(row.id, { id: 'u9', email: 'other@x.com', role: 'certs' })).code, 'no_pdf');
+  assert.equal((await svc.signedUrl(row.id, { id: 'u1', email: 'SEC@x.com', role: 'certs' })).ok, true);
   // the daily e-mail counter is not touched: with a quota of 0 downloads still work
   const z = setup({ extra: { cert_settings: [{ ...settings, provider_daily_limit: 0 }] } });
   const zc = await z.svc.createRequest(req({ deliveryKind: 'download' })); assert.equal(zc.ok, true, JSON.stringify(zc)); assert.deepEqual((await z.svc.processQueue()).map((x) => x.status), ['done']);

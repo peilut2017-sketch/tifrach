@@ -302,8 +302,10 @@ export function createService({ db, fetchFn, env = {}, fonts, now = () => new Da
   }
 
   async function signedUrl(requestId, actor) {
-    const row = await q(db.from('certificate_requests').select('id,pdf_path').eq('id', requestId).maybeSingle());
+    const row = await q(db.from('certificate_requests').select('id,pdf_path,requested_by_email').eq('id', requestId).maybeSingle());
     if (!row || !row.pdf_path) return { ok: false, code: 'no_pdf' };
+    // a certificate-issuer-only user opens only what they issued themselves
+    if (actor && actor.role === 'certs' && String(row.requested_by_email || '').toLowerCase() !== String(actor.email || '').toLowerCase()) return { ok: false, code: 'no_pdf' };
     const { data, error } = await db.storage.from('certificates').createSignedUrl(row.pdf_path, 60);
     if (error || !data) return { ok: false, code: 'sign_failed' };
     await audit(actor && actor.email, 'view_pdf', requestId, null);
