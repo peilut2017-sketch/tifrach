@@ -34,6 +34,9 @@ const json = (body: unknown, status = 200) =>
 
 
 const STAFF = ["editor", "admin", "superadmin"];
+// "certs" = a user whose only permission is producing student certificates: preview, issue, and the PDF of what they issued.
+const ISSUER_ONLY = "certs";
+const ISSUER_ACTIONS = ["preview", "issue", "url"];
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -67,19 +70,21 @@ Deno.serve(async (req) => {
   const { data: st, error: stErr } = await admin.from("app_state").select("data").eq("id", "main").single();
   if (stErr || !st) return json({ error: "state unavailable" }, 500);
   const profile = ((st.data && st.data.users) || []).find((u: any) => String(u.email || u.username || "").toLowerCase() === email);
-  if (!profile || !STAFF.includes(profile.role)) return json({ error: "forbidden" }, 403);
+  if (!profile || ![...STAFF, ISSUER_ONLY].includes(profile.role)) return json({ error: "forbidden" }, 403);
+  if (profile.role === ISSUER_ONLY && !ISSUER_ACTIONS.includes(action)) return json({ error: "forbidden" }, 403);
   const actor = { id: me.user.id, email, role: profile.role };
 
   try {
     if (action === "preview") {
-      return json(await svc.preview({ typeId: payload.typeId, typeCode: payload.typeCode, template: typeof payload.template === "string" ? payload.template.slice(0, 20000) : undefined, studentId: payload.studentId, withPdf: !!payload.withPdf, idLabel: payload.idLabel === "passport" ? "passport" : payload.idLabel === "id" ? "id" : undefined, textOverride: typeof payload.textOverride === "string" ? payload.textOverride.slice(0, 20000) : undefined, draft: payload.draft && typeof payload.draft === "object" ? payload.draft : undefined }));
+      return json(await svc.preview({ typeId: payload.typeId, typeCode: payload.typeCode, template: typeof payload.template === "string" && profile.role !== ISSUER_ONLY ? payload.template.slice(0, 20000) : undefined, studentId: payload.studentId, withPdf: !!payload.withPdf, idLabel: payload.idLabel === "passport" ? "passport" : payload.idLabel === "id" ? "id" : undefined, textOverride: typeof payload.textOverride === "string" ? payload.textOverride.slice(0, 20000) : undefined, draft: payload.draft && typeof payload.draft === "object" && profile.role !== ISSUER_ONLY ? payload.draft : undefined }));
     }
     if (action === "issue") {
       const r: any = await svc.createRequest({
         source: "web", studentId: String(payload.studentId || ""), typeId: payload.typeId, typeCode: payload.typeCode,
         idLabel: payload.idLabel === "passport" ? "passport" : "id",
         deliveryKind: ["student", "office", "typed", "download"].includes(payload.deliveryKind) ? payload.deliveryKind : "student",
-        deliveryEmail: payload.deliveryEmail, actor, override: payload.override === true, bypassReason: payload.bypassReason,
+        deliveryEmail: payload.deliveryEmail, actor, override: payload.override === true,
+        textOverride: typeof payload.textOverride === "string" ? payload.textOverride.slice(0, 20000) : undefined, bypassReason: payload.bypassReason,
       });
       if (r.ok) await svc.processQueue({ limit: 1, onlyId: r.request.id }); // deliver now; the cron picks it up if this fails
       const row = r.request ? (await admin.from("certificate_requests").select("id,status,block_reason,error_message,delivery_email,pdf_path").eq("id", r.request.id).single()).data : null;
